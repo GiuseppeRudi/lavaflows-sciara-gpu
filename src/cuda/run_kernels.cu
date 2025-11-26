@@ -9,6 +9,5 @@ void runGlobal(double* d_curr, double* d_next, dim3 grid, dim3 block,
                unsigned int cols, unsigned int rows,
                unsigned int nHotBottomRows, unsigned int nHotTopRows)
 {
-    global_kernel<<<grid, block>>>(d_curr, d_next, cols, rows,
-                                         nHotBottomRows, nHotTopRows);
+    global_kernel<<<grid, block>>>(d_curr, d_next, cols, rows, nHotBottomRows, nHotTopRows);
 }

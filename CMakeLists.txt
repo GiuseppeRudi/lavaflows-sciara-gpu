@@ -1,32 +1,55 @@
 cmake_minimum_required(VERSION 4.0)
-project(Heat_Transfer_CUDA LANGUAGES CXX CUDA)
+project(Sciara_CUDA LANGUAGES CXX CUDA)
 
-set(CMAKE_CUDA_STANDARD 20)
+set(CMAKE_CUDA_STANDARD 17)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CUDA_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-add_executable(Heat_Transfer_CUDA
-        main.cu
-        src/core/init.cpp
-        include/core/init.h
-        src/utils/print.cpp
-        include/print.h
-        src/cuda/global_kernel.cu
-        include/cuda/global_kernel.cuh
-        src/core/swapCA.cpp
-        include/core/swapCA.h
-        include/core/kernelMode.h
-        src/cuda/run_kernels.cu
-        include/cuda/run_kernels.cuh
-        src/cuda/tiled_kernel.cu
-        include/cuda/tiled_kernel.cuh
-        src/cuda/tiledHalo_kernel.cu
-        include/cuda/tiledHalo_kernel.cuh
+add_executable(sciara_cuda
+    src/core/init.cpp
+    src/core/io.cpp
+    src/core/sciara_fv2.cpp
+    src/core/swapCA.cpp
+    src/cuda/CfAMe_kernel.cu
+    src/cuda/CfAMo_kernel.cu
+    src/cuda/global_kernel.cu
+    src/cuda/run_kernels.cu
+    src/cuda/tiled_kernel.cu
+    src/cuda/tiledHalo_kernel.cu
+    src/model/Sciara.cpp
+    src/model/vent.cpp
+    src/QGIS/GISInfo.cpp
+    src/utils/cal2DBuffer.cpp
+    src/utils/cal2DBufferIO.cpp
+    src/utils/configurationPathLib.cpp
+    src/utils/util.cpp
 )
 
+set(INPUT_CONFIG        "${CMAKE_SOURCE_DIR}/data/2006/2006_000000000000.cfg")
+set(OUTPUT_CONFIG       "${CMAKE_SOURCE_DIR}/data/2006/output_2006")
+set(STEPS               1000)
+set(REDUCE_INTERVL      1000)
+set(THICKNESS_THRESHOLD 1.0)
+set(OUTPUT_FILE         "${CMAKE_SOURCE_DIR}/data/2006/output_2006_000000016000_Temperature.asc")
 
-target_include_directories(Heat_Transfer_CUDA PRIVATE
-        include
-        ${CMAKE_CUDA_TOOLKIT_INCLUDE_DIRECTORIES}
+add_custom_target(run_cuda
+    COMMAND $<TARGET_FILE:sciara_cuda>
+        ${INPUT_CONFIG}
+        ${OUTPUT_CONFIG}
+        ${STEPS}
+        ${REDUCE_INTERVL}
+        ${THICKNESS_THRESHOLD}
+    COMMAND md5sum ${OUTPUT_FILE}
+    DEPENDS sciara_cuda
+    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
 )
 
-set_target_properties(Heat_Transfer_CUDA PROPERTIES
-        CUDA_SEPARABLE_COMPILATION ON)
+target_include_directories(sciara_cuda PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_CUDA_TOOLKIT_INCLUDE_DIRECTORIES}
+)
+
+set_target_properties(sciara_cuda PROPERTIES
+    CUDA_SEPARABLE_COMPILATION ON
+)
