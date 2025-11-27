@@ -8,8 +8,9 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 add_executable(sciara_cuda
     src/core/init.cpp
+    src/core/core.cpp
+    src/model/Sciara.cu
     src/core/io.cpp
-    src/core/sciara_fv2.cpp
     src/core/swapCA.cpp
     src/cuda/CfAMe_kernel.cu
     src/cuda/CfAMo_kernel.cu
@@ -17,13 +18,13 @@ add_executable(sciara_cuda
     src/cuda/run_kernels.cu
     src/cuda/tiled_kernel.cu
     src/cuda/tiledHalo_kernel.cu
-    src/model/Sciara.cpp
     src/model/vent.cpp
     src/QGIS/GISInfo.cpp
     src/utils/cal2DBuffer.cpp
     src/utils/cal2DBufferIO.cpp
     src/utils/configurationPathLib.cpp
     src/utils/util.cpp
+    main.cu
 )
 
 set(INPUT_CONFIG        "${CMAKE_SOURCE_DIR}/data/2006/2006_000000000000.cfg")

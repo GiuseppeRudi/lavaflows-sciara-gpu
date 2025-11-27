@@ -1,16 +1,26 @@
 //
 // Created by giu20 on 19/11/2025.
 //
-
-#ifndef HEAT_TRANSFER_CUDA_KERNEL_CONFIG_CUH
-#define HEAT_TRANSFER_CUDA_KERNEL_CONFIG_CUH
+#pragma once
 
 
-
-class kernel_config {
-
-};
+constexpr int COLS = 517;
+constexpr int ROWS = 378;
 
 
+constexpr int BLOCK_DIM_X = 16;
+constexpr int BLOCK_DIM_Y = 16;
 
-#endif //HEAT_TRANSFER_CUDA_KERNEL_CONFIG_CUH
+constexpr int GRID_SIZE_X = ceil((float)COLS / BLOCK_DIM_X);
+constexpr int GRID_SIZE_Y = ceil((float)ROWS / BLOCK_DIM_Y);
+
+// Dimensioni tile standard
+constexpr int TILE_X = 16;
+constexpr int TILE_Y = 16;
+
+// Per il kernel con ghost/halo
+constexpr int HALO = 1;
+
+// Dimensioni tile con halo
+constexpr int TILE_X_HALO = TILE_X + 2*HALO;
+constexpr int TILE_Y_HALO = TILE_Y + 2*HALO;

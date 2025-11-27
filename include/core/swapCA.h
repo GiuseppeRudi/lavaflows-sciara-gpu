@@ -3,4 +3,4 @@
 //
 #pragma once
 
-void swapCA(double** temperatureCurrent, double** temperatureNext);
+void swapCA(double** current , double** next);

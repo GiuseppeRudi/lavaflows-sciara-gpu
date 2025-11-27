@@ -262,6 +262,9 @@ double reduceAdd(int r, int c, double *buffer)
 // ----------------------------------------------------------------------------
 int main(int argc, char **argv)
 {
+
+  printf("Sciara FV2 - Finite Volume Lava Flow Simulator - C++14 Version\n");
+
   Sciara *sciara;
   init(sciara);
 

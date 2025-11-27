@@ -6,10 +6,10 @@
 
 #include <driver_types.h>
 
-void swapCA(double** temperatureCurrent, double** temperatureNext)
+void swapCA(double** current , double** next)
 {
-    double* tempPtr = *temperatureCurrent;
-    *temperatureCurrent = *temperatureNext;
-    *temperatureNext = tempPtr;
+    double* tempPtr = *current;
+    *current = *next;
+    *next = tempPtr;
 }
 
