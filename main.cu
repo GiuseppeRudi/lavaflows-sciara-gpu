@@ -8,7 +8,6 @@
 #include <iostream>
 #include <stdio.h>
 #include "include/cuda/global_kernel.cuh"
-#include "include/cuda/run_kernels.cuh"
 #include "include/core/kernelMode.h"
 #include "include/model/Sciara.h"
 #include "include/core/args.h"
@@ -81,9 +80,15 @@ int main(int argc, char** argv)
         swapCA(&sciara->substates->Sh, &sciara->substates->Sh_next);
         swapCA(&sciara->substates->ST, &sciara->substates->ST_next);
 
+        // outflows_kernel_global<<<gridSize, blockSize>>>(sciara-
+
+        // mass_balance_kernel_global<<<gridSize, blockSize>>>(sciara-
+
+
         if(sciara->simulation->step > 30){
             return 1;
         }
+
         // Global reduction
         if (sciara->simulation->step % reduceInterval == 0)
         total_current_lava = reduceAdd(sciara->domain->rows, sciara->domain->cols, sciara->substates->Sh);

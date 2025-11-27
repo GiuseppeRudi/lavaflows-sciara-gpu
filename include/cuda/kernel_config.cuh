@@ -11,8 +11,8 @@ constexpr int ROWS = 378;
 constexpr int BLOCK_DIM_X = 16;
 constexpr int BLOCK_DIM_Y = 16;
 
-constexpr int GRID_SIZE_X = ceil((float)COLS / BLOCK_DIM_X);
-constexpr int GRID_SIZE_Y = ceil((float)ROWS / BLOCK_DIM_Y);
+const int GRID_SIZE_X = ceil((float)COLS / BLOCK_DIM_X);
+const int GRID_SIZE_Y = ceil((float)ROWS / BLOCK_DIM_Y);
 
 // Dimensioni tile standard
 constexpr int TILE_X = 16;
