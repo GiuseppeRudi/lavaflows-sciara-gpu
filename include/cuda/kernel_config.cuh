@@ -1,8 +1,4 @@
-//
-// Created by giu20 on 19/11/2025.
-//
 #pragma once
-
 
 constexpr int COLS = 517;
 constexpr int ROWS = 378;

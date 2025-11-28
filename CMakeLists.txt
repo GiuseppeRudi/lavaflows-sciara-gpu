@@ -15,7 +15,6 @@ add_executable(sciara_cuda
     src/cuda/CfAMe_kernel.cu
     src/cuda/CfAMo_kernel.cu
     src/cuda/global_kernel.cu
-    src/cuda/run_kernels.cu
     src/cuda/tiled_kernel.cu
     src/cuda/tiledHalo_kernel.cu
     src/model/vent.cpp

@@ -9,14 +9,16 @@
 #include <stdio.h>
 #include "include/cuda/global_kernel.cuh"
 #include "include/core/kernelMode.h"
-#include "include/model/Sciara.h"
+#include "include/model/Sciara.cuh"
 #include "include/core/args.h"
 #include "include/core/io.h"
 #include "include/core/buffer.h"
 #include "include/utils/util.hpp"
 #include "include/core/core.hpp"
 #include "include/model/LavaEmitParams.hpp"
+#include "include/model/outFlowsParams.hpp"
 #include "include/core/swapCA.h"
+#include "include/cuda/cuda_check.cuh"
 
 using namespace std;
 
@@ -80,7 +82,25 @@ int main(int argc, char** argv)
         swapCA(&sciara->substates->Sh, &sciara->substates->Sh_next);
         swapCA(&sciara->substates->ST, &sciara->substates->ST_next);
 
-        // outflows_kernel_global<<<gridSize, blockSize>>>(sciara-
+
+        outFlowsParams *o;
+        o -> r = sciara->domain->rows;
+        o -> c = sciara->domain->cols;
+        o -> Xi = sciara->X->Xi;
+        o -> Xj = sciara->X->Xj;
+        o -> Sz = sciara->substates->Sz;
+        o -> Sh = sciara->substates->Sh;
+        o -> ST = sciara->substates->ST;
+        o -> Mf = sciara->substates->Mf;
+        o -> Pc = sciara->parameters->Pc;
+        o -> a = sciara->parameters->a;
+        o -> b = sciara->parameters->b;
+        o -> c = sciara->parameters->c;
+        o -> d = sciara->parameters->d;
+
+        CUDA_CHECK(cudaMallocManaged(&o, sizeof(outFlowsParams)));
+
+        computeOutflows<<<gridSize, blockSize>>>(o);
 
         // mass_balance_kernel_global<<<gridSize, blockSize>>>(sciara-
 

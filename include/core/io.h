@@ -3,7 +3,7 @@
 #define io_h
 //---------------------------------------------------------------------------
 #include "../../include/QGIS/GISInfo.h"
-#include "../../include/model/Sciara.h"
+#include "../../include/model/Sciara.cuh"
 #include "../../include/utils/configurationPathLib.h"
 #include <stdio.h>
 #include <stdlib.h>
