@@ -69,6 +69,8 @@ int main(int argc, char** argv)
 
  
          std::cout << "=== Simulation Step " << sciara->simulation->step << " - Elapsed Time: " << sciara->simulation->elapsed_time << " ===\n";
+            printf("Emitted lava [m]: %lf\n", sciara->simulation->total_emitted_lava);
+            printf("Current lava [m]: %lf\n", total_current_lava);
 
         fflush(stdout);
         fflush(stderr);
@@ -120,9 +122,7 @@ int main(int argc, char** argv)
         mb->ST_next = sciara->substates->ST_next;
         mb->Mf = sciara->substates->Mf;
 
-        cout << "cudaMallocManaged for MassBalanceParams\n";
 
-        cout << "Launching mass_balance_kernel_global<<<" << gridSize.x << ", " << gridSize.y << ">, <" << blockSize.x << ", " << blockSize.y << ">\n";
         mass_balance_kernel_global<<<gridSize, blockSize>>>(mb);
         CUDA_CHECK(cudaDeviceSynchronize());
         CUDA_CHECK(cudaFree(mb));
@@ -132,12 +132,12 @@ int main(int argc, char** argv)
 
 
 
-        // if(sciara->simulation->step > 5){
-        //     return 1;
-        // }
+        if(sciara->simulation->step > 2000){
+            return 1;
+        }
 
         // Global reduction
-        if (sciara->simulation->step % reduceInterval == 0)
+        // if (sciara->simulation->step % reduceInterval == 0)
         total_current_lava = reduceAdd(sciara->domain->rows, sciara->domain->cols, sciara->substates->Sh);
     }
 
