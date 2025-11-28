@@ -1,7 +1,3 @@
-//
-// Created by giu20 on 15/11/2025.
-//
-
 #include "../include/cuda/kernel_config.cuh"
 #include "cuda_runtime.h"
 #include "malloc.h"
@@ -10,12 +6,14 @@
 #include "include/cuda/global_kernel.cuh"
 #include "include/core/kernelMode.h"
 #include "include/model/Sciara.cuh"
+#include "include/model/Sciara.cuh"
 #include "include/core/args.h"
 #include "include/core/io.h"
 #include "include/core/buffer.h"
 #include "include/utils/util.hpp"
 #include "include/core/core.hpp"
 #include "include/model/LavaEmitParams.hpp"
+#include "include/model/MassBalanceParams.hpp"
 #include "include/model/outFlowsParams.hpp"
 #include "include/core/swapCA.h"
 #include "include/cuda/cuda_check.cuh"
@@ -25,11 +23,12 @@ using namespace std;
 
 int main(int argc, char** argv)
 {
+
+    setvbuf(stdout, nullptr, _IONBF, 0);
+
     KernelMode mode = KernelMode::GLOBAL;
 
     Sciara* sciara;
-
-
 
     // cudaMallocManaged
     init(sciara);
@@ -71,19 +70,24 @@ int main(int argc, char** argv)
 
  
          std::cout << "=== Simulation Step " << sciara->simulation->step << " - Elapsed Time: " << sciara->simulation->elapsed_time << " ===\n";
-        
+            printf("Emitted lava [m]: %lf\n", sciara->simulation->total_emitted_lava);
+            printf("Current lava [m]: %lf\n", total_current_lava);
+
+        fflush(stdout);
+        fflush(stderr);
 
         emitLavaAllVents(lp, sciara->simulation->vent,
              sciara->simulation->elapsed_time, 
              sciara->simulation->total_emitted_lava);
 
-        
-            
         swapCA(&sciara->substates->Sh, &sciara->substates->Sh_next);
         swapCA(&sciara->substates->ST, &sciara->substates->ST_next);
 
 
         outFlowsParams *o;
+
+        CUDA_CHECK(cudaMallocManaged(&o, sizeof(outFlowsParams)));
+
         o -> r = sciara->domain->rows;
         o -> c = sciara->domain->cols;
         o -> Xi = sciara->X->Xi;
@@ -93,24 +97,50 @@ int main(int argc, char** argv)
         o -> ST = sciara->substates->ST;
         o -> Mf = sciara->substates->Mf;
         o -> Pc = sciara->parameters->Pc;
-        o -> a = sciara->parameters->a;
-        o -> b = sciara->parameters->b;
-        o -> c = sciara->parameters->c;
-        o -> d = sciara->parameters->d;
+        o -> _a = sciara->parameters->a;
+        o -> _b = sciara->parameters->b;
+        o -> _c = sciara->parameters->c;
+        o -> _d = sciara->parameters->d;
 
-        CUDA_CHECK(cudaMallocManaged(&o, sizeof(outFlowsParams)));
-
+        CUDA_CHECK(cudaDeviceSynchronize());
         computeOutflows<<<gridSize, blockSize>>>(o);
+        CUDA_CHECK(cudaPeekAtLastError());
+        CUDA_CHECK(cudaDeviceSynchronize());
 
-        // mass_balance_kernel_global<<<gridSize, blockSize>>>(sciara-
+        cudaFree(o);
+
+        MassBalanceParams* mb;
+
+        cudaMallocManaged(&mb, sizeof(MassBalanceParams));
+
+        mb->rows = sciara->domain->rows;
+        mb->cols = sciara->domain->cols;
+        mb->Xi = sciara->X->Xi;
+        mb->Xj = sciara->X->Xj;
+        mb->Sh = sciara->substates->Sh;
+        mb->Sh_next = sciara->substates->Sh_next;
+        mb->ST = sciara->substates->ST;
+        mb->ST_next = sciara->substates->ST_next;
+        mb->Mf = sciara->substates->Mf;
 
 
-        if(sciara->simulation->step > 30){
+        mass_balance_kernel_global<<<gridSize, blockSize>>>(mb);
+        CUDA_CHECK(cudaDeviceSynchronize());
+        CUDA_CHECK(cudaFree(mb));
+
+        swapCA(&sciara->substates->Sh, &sciara->substates->Sh_next);
+        swapCA(&sciara->substates->ST, &sciara->substates->ST_next);
+
+
+
+        if(sciara->simulation->step > 2000){
+            printf("Saving output to %s...\n", argv[OUTPUT_PATH_ID]);
+            saveConfiguration(argv[OUTPUT_PATH_ID], sciara);
             return 1;
         }
 
         // Global reduction
-        if (sciara->simulation->step % reduceInterval == 0)
+        // if (sciara->simulation->step % reduceInterval == 0)
         total_current_lava = reduceAdd(sciara->domain->rows, sciara->domain->cols, sciara->substates->Sh);
     }
 

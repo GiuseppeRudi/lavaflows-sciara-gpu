@@ -91,8 +91,8 @@ void init(Sciara*& sciara)
   sciara->domain = new Domain;
 
   sciara->X = new NeighsRelativeCoords;
-  sciara->X->Xi = new int[MOORE_NEIGHBORS];
-  sciara->X->Xj = new int[MOORE_NEIGHBORS];
+  cudaMallocManaged(&sciara->X->Xi,MOORE_NEIGHBORS * sizeof(int));
+  cudaMallocManaged(&sciara->X->Xj,MOORE_NEIGHBORS * sizeof(int));
   for (int n=0; n<MOORE_NEIGHBORS; n++)
   {
     sciara->X->Xi[n] = _Xi[n];

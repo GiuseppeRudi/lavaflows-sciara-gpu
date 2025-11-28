@@ -3,6 +3,7 @@
 #include <new>
 #include "../../include/core/io.h"
 #include "../../include/utils/cal2DBuffer.h"
+#include "../../include/core/constants.h"
 #include "../../include/utils/cal2DBufferIO.h"
 //---------------------------------------------------------------------------
 #define FILE_ERROR	0

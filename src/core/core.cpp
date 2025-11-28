@@ -86,70 +86,21 @@ double reduceAdd(int r, int c, double *buffer)
 
 
 
-// void emitLavaAllVents(
-//     const LavaEmitParams &p,
-//     std::vector<TVent> &vents,
-//     double elapsed_time,
-//     double &total_emitted_lava)
-// {
-//     for (auto &v : vents) {
-//         int i = v.y();
-//         int j = v.x();
-
-//         double th = v.thickness(elapsed_time, p.Pclock, p.emission_time, p.Pac);
-
-//         SET(p.Sh_next, p.cols, i, j,
-//             GET(p.Sh, p.cols, i, j) + th);
-//         SET(p.ST_next, p.cols, i, j, p.PTvent);
-
-//         total_emitted_lava += th;
-//     }
-// }
-
 void emitLavaAllVents(
     const LavaEmitParams &p,
     std::vector<TVent> &vents,
     double elapsed_time,
     double &total_emitted_lava)
 {
-    std::cout << "\n=== emitLavaAllVents DEBUG ===\n";
-
-    std::cout << "  elapsed_time = " << elapsed_time << "\n";
-
-    std::cout << "Parameters:\n";
-    std::cout << "  rows = " << p.rows << "\n";
-    std::cout << "  cols = " << p.cols << "\n";
-    std::cout << "  Pclock = " << p.Pclock << "\n";
-    std::cout << "  emission_time = " << p.emission_time << "\n";
-    std::cout << "  Pac = " << p.Pac << "\n";
-    std::cout << "  PTvent = " << p.PTvent << "\n";
-
-    int vent_index = 0;
-
     for (auto &v : vents) {
         int i = v.y();
         int j = v.x();
 
-        std::cout << "\n[Vent " << vent_index++ << "]\n";
-        std::cout << "  Coordinates: (" << i << ", " << j << ")\n";
-
         double th = v.thickness(elapsed_time, p.Pclock, p.emission_time, p.Pac);
-        std::cout << "  Calculated thickness: " << th << "\n";
 
-        double old_h = GET(p.Sh, p.cols, i, j);
-        std::cout << "  Old Sh = " << old_h << "\n";
-
-        double new_h = old_h + th;
-        std::cout << "  New Sh = " << new_h << "\n";
-
-        SET(p.Sh_next, p.cols, i, j, new_h);
+        SET(p.Sh_next, p.cols, i, j, GET(p.Sh, p.cols, i, j) + th);
         SET(p.ST_next, p.cols, i, j, p.PTvent);
 
-        std::cout << "  Set ST_next = " << p.PTvent << "\n";
-
         total_emitted_lava += th;
-        std::cout << "  Total emitted lava so far = " << total_emitted_lava << "\n";
     }
-
-    std::cout << "=== END emitLavaAllVents ===\n\n";
 }

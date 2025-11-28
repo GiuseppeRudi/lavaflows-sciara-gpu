@@ -8,8 +8,8 @@
 
 void swapCA(double** current , double** next)
 {
-    double* tempPtr = *current;
+    // double* tempPtr = *current;
     *current = *next;
-    *next = tempPtr;
+    // *next = tempPtr;
 }
 

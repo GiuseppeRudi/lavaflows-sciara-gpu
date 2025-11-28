@@ -1,3 +1,4 @@
+#pragma once
 
 struct outFlowsParams
 {
@@ -6,6 +7,6 @@ struct outFlowsParams
     double *Sz, *Sh, *ST;
     double *Mf;
     double Pc;
-    double a, b, c, d;
+    double _a, _b, _c, _d;
 };
 
