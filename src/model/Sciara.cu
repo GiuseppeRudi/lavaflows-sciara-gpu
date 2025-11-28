@@ -1,6 +1,8 @@
-#include "../../include/model/Sciara.h"
+#include "../../include/model/Sciara.cuh"
 #include "../../include/utils/cal2DBuffer.h"
 #include "../../include/cuda/cuda_check.cuh"
+#include "../../include/core/constants.h"
+
 #include <cuda_runtime.h>  
 
 void allocateSubstates(Sciara *sciara)

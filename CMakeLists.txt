@@ -6,6 +6,10 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CUDA_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+if (MSVC)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreadedDLL")
+endif()
+
 add_executable(sciara_cuda
     src/core/init.cpp
     src/core/core.cpp
@@ -34,16 +38,11 @@ set(THICKNESS_THRESHOLD 1.0)
 set(OUTPUT_FILE         "${CMAKE_SOURCE_DIR}/data/2006/output_2006_000000016000_Temperature.asc")
 
 add_custom_target(run_cuda
-    COMMAND $<TARGET_FILE:sciara_cuda>
-        ${INPUT_CONFIG}
-        ${OUTPUT_CONFIG}
-        ${STEPS}
-        ${REDUCE_INTERVL}
-        ${THICKNESS_THRESHOLD}
-    COMMAND md5sum ${OUTPUT_FILE}
-    DEPENDS sciara_cuda
-    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+        COMMAND $<TARGET_FILE:sciara_cuda> ${INPUT_CONFIG} ${OUTPUT_CONFIG} ${STEPS} ${REDUCE_INTERVL} ${THICKNESS_THRESHOLD}
+        DEPENDS sciara_cuda
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
 )
+
 
 target_include_directories(sciara_cuda PRIVATE
     ${CMAKE_SOURCE_DIR}/include
