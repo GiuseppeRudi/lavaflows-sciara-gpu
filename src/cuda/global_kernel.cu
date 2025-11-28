@@ -13,10 +13,7 @@ using namespace std;
 
 
 // outflows passed to pointer because it's a big struct
-__global__
-void computeOutflows( const outFlowsParams* p)
-{
-
+__global__ void computeOutflows( const outFlowsParams* p) {
 
     // central cell
     unsigned int i = blockIdx.y * blockDim.y + threadIdx.y;
@@ -26,11 +23,8 @@ void computeOutflows( const outFlowsParams* p)
     unsigned int c = p->c;
     unsigned int r = p->r;
 
-
     // boundary conditions
-    if(i < p->r && j < p->c)
-    {
-
+    if(i < p->r && j < p->c) {
         bool eliminated[MOORE_NEIGHBORS];
         double z[MOORE_NEIGHBORS];
         double h[MOORE_NEIGHBORS];
@@ -43,9 +37,9 @@ void computeOutflows( const outFlowsParams* p)
         int counter;
         double sz0, sz, T, avg, rr, hc;
 
-
-        if (GET(p->Sh, p->c, i, j) <= 0)
-            return;
+        if (GET(p->Sh, p->c, i, j) <= 0) return;
+        
+        printf("  computeOutflows: h0=%f\n", GET(p->Sh, p->c, i, j));
 
         T = GET(p->ST, p->c, i, j);
         rr = pow(10, p->_a + p->_b * T);
@@ -53,22 +47,16 @@ void computeOutflows( const outFlowsParams* p)
 
         sz0 = GET(p->Sz, c, i, j);
 
-        for (int k = 1; k < MOORE_NEIGHBORS; k++)
-        {
-            if (0 <= i + p-> Xi[k] < r && 0<= j + p->Xj[k] <c)
-            {
+        printf("computeOutflows: Cell (%d,%d) T=%f rr=%f hc=%f sz0=%f\n", i, j, T, rr, hc, sz0);
+
+        for (int k = 0; k < MOORE_NEIGHBORS; k++) {
+            if (0 <= i + p-> Xi[k] < r && 0<= j + p->Xj[k] <c) {
                 sz = GET(p->Sz, c, i + p->Xi[k], j + p->Xj[k]);
                 h[k] = GET(p->Sh, c, i + p->Xi[k], j + p->Xj[k]);
 
-
-                if (k < VON_NEUMANN_NEIGHBORS)
-                    z[k] = sz;
-                else
-                    z[k] = sz0 - (sz0 - sz) / sqrt(2.0);
-            }
-            else
-            {
-                // set sz = -1 for the boundary neighbors
+                if (k < VON_NEUMANN_NEIGHBORS) z[k] = sz;
+                else z[k] = sz0 - (sz0 - sz) / sqrt(2.0);
+            } else {
                 sz = -1;
                 z[k] = sz;
                 h[k] = -1;
@@ -78,44 +66,38 @@ void computeOutflows( const outFlowsParams* p)
             Pr[k] = rr;
         }
 
+        __syncthreads();
+
         H[0] = z[0];
         theta[0] = 0;
         eliminated[0] = false;
 
-        for (int k = 1; k < MOORE_NEIGHBORS; k++){
-            if (z[0] + h[0] > z[k] + h[k] && z[k]!=-1 && h[k]!=-1)
-            {
-            H[k] = z[k] + h[k];
-            theta[k] = atan(((z[0] + h[0]) - (z[k] + h[k])) / w[k]);
-            eliminated[k] = false;
+        for (int k = 1; k < MOORE_NEIGHBORS; k++) {
+            if (z[0] + h[0] > z[k] + h[k] && z[k]!=-1 && h[k]!=-1) {
+                H[k] = z[k] + h[k];
+                theta[k] = atan(((z[0] + h[0]) - (z[k] + h[k])) / w[k]);
+                eliminated[k] = false;
             }
-            else
-            {
-            // H[k] = 0;
-            // theta[k] = 0;
-            eliminated[k] = true;
-            }
+            else eliminated[k] = true;
         }
+        __syncthreads();
 
-        do
-        {
+        do {
             loop = false;
             avg = h[0];
             counter = 0;
 
-            for (int k = 0; k < MOORE_NEIGHBORS; k++){
-                if (!eliminated[k])
-                {
+            for (int k = 0; k < MOORE_NEIGHBORS; k++) {
+                if (!eliminated[k]) {
                     avg += H[k];
                     counter++;
                 }
             }
 
-            if (counter != 0){
+            if (counter != 0) {
                 avg = avg / double(counter);
                 for (int k = 0; k < MOORE_NEIGHBORS; k++){
-                    if (!eliminated[k] && avg <= H[k])
-                    {
+                    if (!eliminated[k] && avg <= H[k]) {
                         eliminated[k] = true;
                         loop = true;
                     }
@@ -124,11 +106,16 @@ void computeOutflows( const outFlowsParams* p)
 
         } while (loop);
 
-        for (int k = 1; k < MOORE_NEIGHBORS; k++){
-            if (!eliminated[k] && h[0] > hc * cos(theta[k]))
-            BUF_SET(p->Mf, r, c, k - 1, i, j, Pr[k] * (avg - H[k]));
-            else
-            BUF_SET(p->Mf, r, c, k - 1, i, j, 0.0);
+        __syncthreads();
+
+        printf("  computeOutflows: avg=%f counter=%d\n", avg, counter);
+
+        for (int k = 1; k < MOORE_NEIGHBORS; k++) {
+            if (!eliminated[k] && h[0] > hc * cos(theta[k])) {
+                double outflow = Pr[k] * (avg - H[k]);
+                BUF_SET(p->Mf, r, c, k - 1, i, j, outflow);
+                printf("    k=%d outflow=%f\n", k, outflow);
+            } else BUF_SET(p->Mf, r, c, k - 1, i, j, 0.0);
         }
     }
 
@@ -153,9 +140,9 @@ __global__ void mass_balance_kernel_global(MassBalanceParams* mb) {
     double h_next = initial_h;
     double t_next = initial_h * initial_t;
 
-    // if (i <= 10 && j <= 10) {
-    //     printf("Cell (%d,%d) initial_h=%f initial_t=%f\n", i, j, initial_h, initial_t);
-    // }
+    if ((i == 114 && j == 71) || (i == 114 && j == 77)) {
+        printf("Cell (%d,%d) initial_h=%f initial_t=%f\n", i, j, initial_h, initial_t);
+    }
 
     for (int n = 1; n < MOORE_NEIGHBORS; ++n) {
         int ni = i + mb->Xi[n];
@@ -170,13 +157,14 @@ __global__ void mass_balance_kernel_global(MassBalanceParams* mb) {
         inFlow  = BUF_GET(mb->Mf, mb->rows, mb->cols, inflowsIndices[n - 1], ni, nj);
         outFlow = BUF_GET(mb->Mf, mb->rows, mb->cols, n - 1, i, j);
 
-        // if (i <= 10 && j <= 10) {
-        //     printf("  n=%d -> ni=%d nj=%d inFlow=%f outFlow=%f neigh_t=%f\n", n, ni, nj, inFlow, outFlow, neigh_t);
-        // }
+        if ((i == 114 && j == 71) || (i == 114 && j == 77)) {
+            printf("  n=%d -> ni=%d nj=%d inFlow=%f outFlow=%f neigh_t=%f\n", n, ni, nj, inFlow, outFlow, neigh_t);
+        }
 
         h_next += inFlow - outFlow;
         t_next += (inFlow * neigh_t - outFlow * initial_t);
     }
+    __syncthreads();
 
     if (h_next > 0.0) {
         t_next /= h_next;
@@ -184,7 +172,7 @@ __global__ void mass_balance_kernel_global(MassBalanceParams* mb) {
         SET(mb->Sh_next, mb->cols, i, j, h_next);
     }
 
-    if (i == 114 && j == 220) {
+    if ((i == 114 && j == 71) || (i == 114 && j == 77)) {
         printf("  Final: h_next=%f t_next=%f\n", h_next, t_next);
     }
 }

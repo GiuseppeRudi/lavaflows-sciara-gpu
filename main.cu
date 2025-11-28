@@ -133,6 +133,8 @@ int main(int argc, char** argv)
 
 
         if(sciara->simulation->step > 2000){
+            printf("Saving output to %s...\n", argv[OUTPUT_PATH_ID]);
+            saveConfiguration(argv[OUTPUT_PATH_ID], sciara);
             return 1;
         }
 

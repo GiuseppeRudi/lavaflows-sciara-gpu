@@ -1,6 +1,7 @@
-#include "../../include/model/Sciara.h"
+#include "../../include/model/Sciara.cuh"
 #include "../../include/core/io.h"
 #include "../../include/utils/util.hpp"
+#include "../../include/core/constants.h"
 
 // ----------------------------------------------------------------------------
 // I/O parameters used to index argv[]

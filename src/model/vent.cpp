@@ -28,6 +28,7 @@ void initVents(int* Mv, int lx, int ly, vector<TVent>& vent)
       v.set_x(i%lx);
       v.set_y(i/lx);
       vent.push_back(v);
+      printf("Vent found: ID=%d at (%d,%d)\n",Mv[i],i/lx,i%lx);
     }
 }
 
