@@ -16,7 +16,9 @@
 #include "include/utils/util.hpp"
 #include "include/core/core.hpp"
 #include "include/model/LavaEmitParams.hpp"
+#include "include/model/MassBalanceParams.hpp"
 #include "include/core/swapCA.h"
+#include "include/cuda/cuda_check.cuh"
 
 using namespace std;
 
@@ -26,8 +28,6 @@ int main(int argc, char** argv)
     KernelMode mode = KernelMode::GLOBAL;
 
     Sciara* sciara;
-
-
 
     // cudaMallocManaged
     init(sciara);
@@ -67,22 +67,40 @@ int main(int argc, char** argv)
         lp.ST  = sciara->substates->ST;
         lp.ST_next  = sciara->substates->ST_next;
 
- 
-         std::cout << "=== Simulation Step " << sciara->simulation->step << " - Elapsed Time: " << sciara->simulation->elapsed_time << " ===\n";
+        std::cout << "=== Simulation Step " << sciara->simulation->step << " - Elapsed Time: " << sciara->simulation->elapsed_time << " ===\n";
         
-
-        emitLavaAllVents(lp, sciara->simulation->vent,
-             sciara->simulation->elapsed_time, 
-             sciara->simulation->total_emitted_lava);
-
-        
+        emitLavaAllVents(lp, sciara->simulation->vent, sciara->simulation->elapsed_time, sciara->simulation->total_emitted_lava);
             
+        cout << "End emitLava \n";
+
         swapCA(&sciara->substates->Sh, &sciara->substates->Sh_next);
         swapCA(&sciara->substates->ST, &sciara->substates->ST_next);
 
         // outflows_kernel_global<<<gridSize, blockSize>>>(sciara-
 
-        // mass_balance_kernel_global<<<gridSize, blockSize>>>(sciara-
+        MassBalanceParams* mb;
+
+        cudaMallocManaged(&mb, sizeof(MassBalanceParams));
+
+        mb->rows = sciara->domain->rows;
+        mb->cols = sciara->domain->cols;
+        mb->Xi = sciara->X->Xi;
+        mb->Xj = sciara->X->Xj;
+        mb->Sh = sciara->substates->Sh;
+        mb->Sh_next = sciara->substates->Sh_next;
+        mb->ST = sciara->substates->ST;
+        mb->ST_next = sciara->substates->ST_next;
+        mb->Mf = sciara->substates->Mf;
+
+        cout << "cudaMallocManaged for MassBalanceParams\n";
+
+        cout << "Launching mass_balance_kernel_global<<<" << gridSize.x << ", " << gridSize.y << ">, <" << blockSize.x << ", " << blockSize.y << ">\n";
+        mass_balance_kernel_global<<<gridSize, blockSize>>>(mb);
+        CUDA_CHECK(cudaDeviceSynchronize());
+        CUDA_CHECK(cudaFree(mb));
+
+        swapCA(&sciara->substates->Sh, &sciara->substates->Sh_next);
+        swapCA(&sciara->substates->ST, &sciara->substates->ST_next);
 
 
         if(sciara->simulation->step > 30){
