@@ -58,9 +58,9 @@ __global__ void mass_balance_kernel_global(MassBalanceParams* mb) {
     double h_next = initial_h;
     double t_next = initial_h * initial_t;
 
-    if (i <= 10 && j <= 10) {
-        printf("Cell (%d,%d) initial_h=%f initial_t=%f\n", i, j, initial_h, initial_t);
-    }
+    // if (i <= 10 && j <= 10) {
+    //     printf("Cell (%d,%d) initial_h=%f initial_t=%f\n", i, j, initial_h, initial_t);
+    // }
 
     for (int n = 1; n < MOORE_NEIGHBORS; ++n) {
         int ni = i + mb->Xi[n];
