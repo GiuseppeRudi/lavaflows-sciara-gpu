@@ -1,31 +1,14 @@
 #include <stdbool.h>
 #include "../../include/model/vent.h"
 #include "../../include/model/LavaEmitParams.hpp"
+#include "../../include/model/TempSolidifParams.hpp"
 #include <vector>
 using namespace std;
 
 void computeNewTemperatureAndSolidification(
+    const TempSolidifParams &ts,
     int i,
-    int j,
-    int r,
-    int c,
-    double Pepsilon,
-    double Psigma,
-    double Pclock,
-    double Pcool,
-    double Prho,
-    double Pcv,
-    double Pac,
-    double PTsol,
-    double *Sz,
-    double *Sz_next,
-    double *Sh,
-    double *Sh_next,
-    double *ST,
-    double *ST_next,
-    double *Mf,
-    double *Mhs,
-    bool *Mb);
+    int j);
 
 
 void boundaryConditions(int i, int j,

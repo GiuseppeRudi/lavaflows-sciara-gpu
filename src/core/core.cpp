@@ -5,51 +5,26 @@
 #include <cmath>
 #include "../../include/core/buffer.h"
 #include "../../include/model/vent.h"
+#include "../../include/model/TempSolidifParams.hpp"
 #include <iostream>
 using namespace std;
 
 
-void computeNewTemperatureAndSolidification(
-    int i,
-    int j,
-    int r,
-    int c,
-    double Pepsilon,
-    double Psigma,
-    double Pclock,
-    double Pcool,
-    double Prho,
-    double Pcv,
-    double Pac,
-    double PTsol,
-    double *Sz,
-    double *Sz_next,
-    double *Sh,
-    double *Sh_next,
-    double *ST,
-    double *ST_next,
-    double *Mf,
-    double *Mhs,
-    bool *Mb)
-{
+void computeNewTemperatureAndSolidification(const TempSolidifParams &ts, int i, int j) {
   double nT, aus;
-  double z = GET(Sz, c, i, j);
-  double h = GET(Sh, c, i, j);
-  double T = GET(ST, c, i, j);
-
-  if (h > 0 && GET(Mb, c, i, j) == false)
-  {
-    aus = 1.0 + (3 * pow(T, 3.0) * Pepsilon * Psigma * Pclock * Pcool) / (Prho * Pcv * h * Pac);
+  double z = GET(ts.Sz, ts.cols, i, j);
+  double h = GET(ts.Sh, ts.cols, i, j);
+  double T = GET(ts.ST, ts.cols, i, j);
+  if (h > 0 && GET(ts.Mb, ts.cols, i, j) == false) {
+    aus = 1.0 + (3 * pow(T, 3.0) * ts.Pepsilon * ts.Psigma * ts.Pclock * ts.Pcool) / (ts.Prho * ts.Pcv * h * ts.Pac);
     nT = T / pow(aus, 1.0 / 3.0);
-
-    if (nT > PTsol) // no solidification
-      SET(ST_next, c, i, j, nT);
-    else // solidification
-    {
-      SET(Sz_next, c, i, j, z + h);
-      SET(Sh_next, c, i, j, 0.0);
-      SET(ST_next, c, i, j, PTsol);
-      SET(Mhs, c, i, j, GET(Mhs, c, i, j) + h);
+    // no solidification
+    if (nT > ts.PTsol) SET(ts.ST_next, ts.cols, i, j, nT);
+    else { // solidification 
+      SET(ts.Sz_next, ts.cols, i, j, z + h);
+      SET(ts.Sh_next, ts.cols, i, j, 0.0);
+      SET(ts.ST_next, ts.cols, i, j, ts.PTsol);
+      SET(ts.Mhs, ts.cols, i, j, GET(ts.Mhs, ts.cols, i, j) + h);
     }
   }
 }

@@ -13,7 +13,7 @@ using namespace std;
 
 
 // outflows passed to pointer because it's a big struct
-__global__ void computeOutflows( const outFlowsParams* p) {
+__global__ void compute_outflows( const outFlowsParams* p) {
 
     // central cell
     unsigned int i = blockIdx.y * blockDim.y + threadIdx.y;
@@ -117,7 +117,7 @@ __global__ void computeOutflows( const outFlowsParams* p) {
 }
 
 
-__global__ void mass_balance_kernel_global(MassBalanceParams* mb) {
+__global__ void mass_balance( const MassBalanceParams* mb) {
     unsigned i = blockIdx.y * blockDim.y + threadIdx.y;
     unsigned j = blockIdx.x * blockDim.x + threadIdx.x;
 
