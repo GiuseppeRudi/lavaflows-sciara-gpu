@@ -23,7 +23,6 @@ void allocateSubstates(Sciara *sciara)
 
     CUDA_CHECK(cudaMallocManaged(&sciara->substates->Mb,       nCells * sizeof(bool)));
     CUDA_CHECK(cudaMallocManaged(&sciara->substates->Mhs,      nCells * sizeof(double)));
-    // Se vuoi essere serio, qui andrebbe controllato il valore di ritorno di cudaMallocManaged
 }
 
 void deallocateSubstates(Sciara *sciara)

@@ -17,7 +17,6 @@
 #include "include/core/swapCA.h"
 #include "include/cuda/cuda_check.cuh"
 #include "include/model/TempSolidifParams.hpp"
-
 using namespace std;
 
 
@@ -80,6 +79,9 @@ int main(int argc, char** argv)
              sciara->simulation->elapsed_time, 
              sciara->simulation->total_emitted_lava);
 
+    
+        CUDA_CHECK(cudaDeviceSynchronize());
+
         swapCA(&sciara->substates->Sh, &sciara->substates->Sh_next);
         swapCA(&sciara->substates->ST, &sciara->substates->ST_next);
 
@@ -129,31 +131,36 @@ int main(int argc, char** argv)
         swapCA(&sciara->substates->Sh, &sciara->substates->Sh_next);
         swapCA(&sciara->substates->ST, &sciara->substates->ST_next);
 
-        TempSolidifParams ts;
+      
+        TempSolidifParams* ts;
 
-        ts.rows = sciara->domain->rows;
-        ts.cols = sciara->domain->cols;
-        ts.Pepsilon = sciara->parameters->Pepsilon;
-        ts.Psigma = sciara->parameters->Psigma;
-        ts.Pclock = sciara->parameters->Pclock;
-        ts.Pcool = sciara->parameters->Pcool;
-        ts.Prho = sciara->parameters->Prho;
-        ts.Pcv = sciara->parameters->Pcv;
-        ts.Pac = sciara->parameters->Pac;
-        ts.PTsol = sciara->parameters->PTsol;
-        ts.Sz = sciara->substates->Sz;
-        ts.Sz_next = sciara->substates->Sz_next;
-        ts.Sh = sciara->substates->Sh;
-        ts.Sh_next = sciara->substates->Sh_next;
-        ts.ST = sciara->substates->ST;
-        ts.ST_next = sciara->substates->ST_next;
-        ts.Mf = sciara->substates->Mf;
-        ts.Mhs = sciara->substates->Mhs;
-        ts.Mb = sciara->substates->Mb;
+        cudaMallocManaged(&ts, sizeof(TempSolidifParams));
 
-        for(int i = 0; i < ts.rows; i++)
-            for(int j = 0; j < ts.cols; j++)
-                computeNewTemperatureAndSolidification(ts, i, j);
+        ts->rows    = sciara->domain->rows;
+        ts->cols    = sciara->domain->cols;
+        ts->Pepsilon= sciara->parameters->Pepsilon;
+        ts->Psigma  = sciara->parameters->Psigma;
+        ts->Pclock  = sciara->parameters->Pclock;
+        ts->Pcool   = sciara->parameters->Pcool;
+        ts->Prho    = sciara->parameters->Prho;
+        ts->Pcv     = sciara->parameters->Pcv;
+        ts->Pac     = sciara->parameters->Pac;
+        ts->PTsol   = sciara->parameters->PTsol;
+
+        ts->Sz      = sciara->substates->Sz;
+        ts->Sz_next = sciara->substates->Sz_next;
+        ts->Sh      = sciara->substates->Sh;
+        ts->Sh_next = sciara->substates->Sh_next;
+        ts->ST      = sciara->substates->ST;
+        ts->ST_next = sciara->substates->ST_next;
+        ts->Mf      = sciara->substates->Mf;
+        ts->Mhs     = sciara->substates->Mhs;
+        ts->Mb      = sciara->substates->Mb;
+
+        computeNewTemperatureAndSolidification<<<gridSize,blockSize>>>(ts);
+        CUDA_CHECK(cudaPeekAtLastError());
+        CUDA_CHECK(cudaDeviceSynchronize());
+        CUDA_CHECK(cudaFree(ts));
 
         swapCA(&sciara->substates->Sz, &sciara->substates->Sz_next);
         swapCA(&sciara->substates->Sh, &sciara->substates->Sh_next);
@@ -165,11 +172,12 @@ int main(int argc, char** argv)
         // }
 
         // Global reduction
-        if (sciara->simulation->step % reduceInterval == 0)
+        // if (sciara->simulation->step % reduceInterval == 0)
             total_current_lava = reduceAdd(sciara->domain->rows, sciara->domain->cols, sciara->substates->Sh);
 
         printf("Emitted lava [m]: %lf\n", sciara->simulation->total_emitted_lava);
         printf("Current lava [m]: %lf\n", total_current_lava);
+        if(sciara->simulation->step > 300) return 1;
     }
     double cl_time = static_cast<double>(timer.getTimeMilliseconds()) / 1000.0;
     printf("Step %d\n", sciara->simulation->step);

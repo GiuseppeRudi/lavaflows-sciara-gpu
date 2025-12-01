@@ -6,6 +6,7 @@
 #include "../../include/model/outFlowsParams.hpp"
 #include "../../include/core/buffer.h"
 #include "../../include/model/MassBalanceParams.hpp"
+#include "../../include/model/TempSolidifParams.hpp"
 #include "../../include/core/buffer.h"
 #include "../../include/core/constants.h"
 #include <iostream>
@@ -16,12 +17,12 @@ using namespace std;
 __global__ void compute_outflows( const outFlowsParams* p) {
 
     // central cell
-    unsigned int i = blockIdx.y * blockDim.y + threadIdx.y;
-    unsigned int j = blockIdx.x * blockDim.x + threadIdx.x;
+     int i = blockIdx.y * blockDim.y + threadIdx.y;
+     int j = blockIdx.x * blockDim.x + threadIdx.x;
 
     // rows and cols
-    unsigned int c = p->c;
-    unsigned int r = p->r;
+     int c = p->c;
+     int r = p->r;
 
     // boundary conditions
     if(i < p->r && j < p->c) {
@@ -50,7 +51,9 @@ __global__ void compute_outflows( const outFlowsParams* p) {
         // printf("computeOutflows: Cell (%d,%d) T=%f rr=%f hc=%f sz0=%f\n", i, j, T, rr, hc, sz0);
 
         for (int k = 0; k < MOORE_NEIGHBORS; k++) {
-            if (0 <= i + p-> Xi[k] < r && 0<= j + p->Xj[k] <c) {
+            int ni = (int)i + p->Xi[k];
+            int nj = (int)j + p->Xj[k];
+            if (ni >= 0 && ni < (int)r && nj >= 0 && nj < (int)c) {
                 sz = GET(p->Sz, c, i + p->Xi[k], j + p->Xj[k]);
                 h[k] = GET(p->Sh, c, i + p->Xi[k], j + p->Xj[k]);
 
@@ -118,8 +121,8 @@ __global__ void compute_outflows( const outFlowsParams* p) {
 
 
 __global__ void mass_balance( const MassBalanceParams* mb) {
-    unsigned i = blockIdx.y * blockDim.y + threadIdx.y;
-    unsigned j = blockIdx.x * blockDim.x + threadIdx.x;
+    int  i = blockIdx.y * blockDim.y + threadIdx.y;
+    int j = blockIdx.x * blockDim.x + threadIdx.x;
 
     if (i >= mb->rows || j >= mb->cols) {
         return;
@@ -169,4 +172,32 @@ __global__ void mass_balance( const MassBalanceParams* mb) {
     // if ((i == 114 && j == 71) || (i == 114 && j == 77)) {
     //     printf("  Final: h_next=%f t_next=%f\n", h_next, t_next);
     // }
+}
+
+
+__global__
+void computeNewTemperatureAndSolidification(const TempSolidifParams* ts) {
+
+   int i = blockIdx.y * blockDim.y + threadIdx.y;
+   int j = blockIdx.x * blockDim.x + threadIdx.x;
+
+  if(i > ts->rows && j> ts->cols)
+    return;
+    
+  double nT, aus;
+  double z = GET(ts->Sz, ts->cols, i, j);
+  double h = GET(ts->Sh, ts->cols, i, j);
+  double T = GET(ts->ST, ts->cols, i, j);
+  if (h > 0 && GET(ts->Mb, ts->cols, i, j) == false) {
+    aus = 1.0 + (3 * pow(T, 3.0) * ts->Pepsilon * ts->Psigma * ts->Pclock * ts->Pcool) / (ts->Prho * ts->Pcv * h * ts->Pac);
+    nT = T / pow(aus, 1.0 / 3.0);
+    // no solidification
+    if (nT > ts->PTsol) SET(ts->ST_next, ts->cols, i, j, nT);
+    else { // solidification 
+      SET(ts->Sz_next, ts->cols, i, j, z + h);
+      SET(ts->Sh_next, ts->cols, i, j, 0.0);
+      SET(ts->ST_next, ts->cols, i, j, ts->PTsol);
+      SET(ts->Mhs, ts->cols, i, j, GET(ts->Mhs, ts->cols, i, j) + h);
+    }
+  }
 }
