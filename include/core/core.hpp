@@ -42,7 +42,4 @@ void emitLava(
 
 
 void emitLavaAllVents(
-    const LavaEmitParams &p,
-    std::vector<TVent> &vents,
-    double elapsed_time,
-    double &total_emitted_lava);
+    const LavaEmitParams &p);

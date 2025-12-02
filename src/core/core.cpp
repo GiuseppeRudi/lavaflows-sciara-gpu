@@ -40,21 +40,23 @@ double reduceAdd(int r, int c, double *buffer)
 
 
 
-void emitLavaAllVents(
-    const LavaEmitParams &p,
-    std::vector<TVent> &vents,
-    double elapsed_time,
-    double &total_emitted_lava)
+void emitLavaAllVents(const LavaEmitParams &p)
 {
-    for (auto &v : vents) {
+    for (auto &v : *p.vents) {       
         int i = v.y();
         int j = v.x();
 
-        double th = v.thickness(elapsed_time, p.Pclock, p.emission_time, p.Pac);
+        double th = v.thickness(p.elapsed_time ? *p.elapsed_time: 0.0,   
+                              p.Pclock,
+                              p.emission_time,
+                              p.Pac);
+                              
+        SET(p.Sh_next, p.cols, i, j,
+            GET(p.Sh, p.cols, i, j) + th);
 
-        SET(p.Sh_next, p.cols, i, j, GET(p.Sh, p.cols, i, j) + th);
         SET(p.ST_next, p.cols, i, j, p.PTvent);
 
-        total_emitted_lava += th;
+        *(p.total_emitted_lava) += th;
     }
 }
+

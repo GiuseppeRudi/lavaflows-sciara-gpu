@@ -62,7 +62,6 @@ int main(int argc, char** argv)
 
     while ((max_steps > 0 && sciara->simulation->step < max_steps) || (sciara->simulation->elapsed_time <= sciara->simulation->effusion_duration) || (total_current_lava == -1 || total_current_lava > thickness_threshold))
     {
-        CUDA_CHECK(cudaDeviceSynchronize());
 
         sciara->simulation->elapsed_time += sciara->parameters->Pclock;
         sciara->simulation->step++;
@@ -83,10 +82,6 @@ int main(int argc, char** argv)
         lp.ST_next  = sciara->substates->ST_next;
 
  
-
-        fflush(stdout);
-        fflush(stderr);
-
         emitLavaAllVents(lp, sciara->simulation->vent,
              sciara->simulation->elapsed_time, 
              sciara->simulation->total_emitted_lava);
