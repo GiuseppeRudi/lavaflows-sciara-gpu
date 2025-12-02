@@ -19,6 +19,8 @@
 #include "include/model/TempSolidifParams.hpp"
 using namespace std;
 
+#include "include/core/sciara_fv2.hpp"
+
 
 int main(int argc, char** argv)
 {
@@ -32,6 +34,9 @@ int main(int argc, char** argv)
     // cudaMallocManaged
     init(sciara);
 
+    CUDA_CHECK(cudaDeviceSynchronize());
+
+
     // cuda kernel 
     dim3 blockSize(BLOCK_DIM_X, BLOCK_DIM_Y);
     dim3 gridSize(GRID_SIZE_X, GRID_SIZE_Y);
@@ -41,6 +46,10 @@ int main(int argc, char** argv)
     int reduceInterval = atoi(argv[REDUCE_INTERVL_ID]);
     double thickness_threshold = atof(argv[THICKNESS_THRESHOLD_ID]);
     loadConfiguration(argv[INPUT_PATH_ID], sciara);
+
+    //   // Domain boundaries and neighborhood
+    // int i_start = 0, i_end = sciara->domain->rows; // [i_start,i_end[: kernels application range along the rows
+    // int j_start = 0, j_end = sciara->domain->cols; // [j_start,j_end[: kernels application range along the cols
 
 
     double total_current_lava = -1;
@@ -53,9 +62,13 @@ int main(int argc, char** argv)
 
     while ((max_steps > 0 && sciara->simulation->step < max_steps) || (sciara->simulation->elapsed_time <= sciara->simulation->effusion_duration) || (total_current_lava == -1 || total_current_lava > thickness_threshold))
     {
-        std::cout << "=== Simulation Step " << sciara->simulation->step << " - Elapsed Time: " << sciara->simulation->elapsed_time << " ===\n";
+        CUDA_CHECK(cudaDeviceSynchronize());
+
         sciara->simulation->elapsed_time += sciara->parameters->Pclock;
         sciara->simulation->step++;
+        std::cout << "=== Simulation Step " << sciara->simulation->step << " ===\n";
+        printf("Elapsed time [s]: %lf\n", static_cast<double>(timer.getTimeMilliseconds()) / 1000.0);
+       
 
         LavaEmitParams lp;
         lp.rows = sciara->domain->rows;
@@ -70,7 +83,6 @@ int main(int argc, char** argv)
         lp.ST_next  = sciara->substates->ST_next;
 
  
-        
 
         fflush(stdout);
         fflush(stderr);
@@ -79,11 +91,28 @@ int main(int argc, char** argv)
              sciara->simulation->elapsed_time, 
              sciara->simulation->total_emitted_lava);
 
+        // for (int i = i_start; i < i_end; i++)
+        //     for (int j = j_start; j < j_end; j++)
+        //         emitLava(i, j,
+        //                 sciara->domain->rows,
+        //                 sciara->domain->cols,
+        //                 sciara->simulation->vent,
+        //                 sciara->simulation->elapsed_time,
+        //                 sciara->parameters->Pclock,
+        //                 sciara->simulation->emission_time,
+        //                 sciara->simulation->total_emitted_lava,
+        //                 sciara->parameters->Pac,
+        //                 sciara->parameters->PTvent,
+        //                 sciara->substates->Sh,
+        //                 sciara->substates->Sh_next,
+        //                 sciara->substates->ST_next);
     
         CUDA_CHECK(cudaDeviceSynchronize());
 
-        swapCA(&sciara->substates->Sh, &sciara->substates->Sh_next);
-        swapCA(&sciara->substates->ST, &sciara->substates->ST_next);
+        memcpy(sciara->substates->Sh, sciara->substates->Sh_next, sizeof(double) * sciara->domain->rows * sciara->domain->cols);
+        memcpy(sciara->substates->ST, sciara->substates->ST_next, sizeof(double) * sciara->domain->rows * sciara->domain->cols);
+
+        CUDA_CHECK(cudaDeviceSynchronize());
 
 
         outFlowsParams *o;
@@ -104,11 +133,35 @@ int main(int argc, char** argv)
         o -> _c = sciara->parameters->c;
         o -> _d = sciara->parameters->d;
 
-        CUDA_CHECK(cudaDeviceSynchronize());
         compute_outflows<<<gridSize, blockSize>>>(o);
         CUDA_CHECK(cudaPeekAtLastError());
-        CUDA_CHECK(cudaDeviceSynchronize());
         CUDA_CHECK(cudaFree(o));
+
+        
+        // for (int i = i_start; i < i_end; i++)
+        //     for (int j = j_start; j < j_end; j++)
+        //         computeOutflows_serial(i, j,
+        //                         sciara->domain->rows,
+        //                         sciara->domain->cols,
+        //                         sciara->X->Xi,
+        //                         sciara->X->Xj,
+        //                         sciara->substates->Sz,
+        //                         sciara->substates->Sh,
+        //                         sciara->substates->ST,
+        //                         sciara->substates->Mf,
+        //                         sciara->parameters->Pc,
+        //                         sciara->parameters->a,
+        //                         sciara->parameters->b,
+        //                         sciara->parameters->c,
+        //                         sciara->parameters->d);
+
+        CUDA_CHECK(cudaDeviceSynchronize());
+
+        memcpy(sciara->substates->Sh, sciara->substates->Sh_next, sizeof(double) * sciara->domain->rows * sciara->domain->cols);
+        memcpy(sciara->substates->ST, sciara->substates->ST_next, sizeof(double) * sciara->domain->rows * sciara->domain->cols);
+
+        CUDA_CHECK(cudaDeviceSynchronize());
+
 
         MassBalanceParams* mb;
 
@@ -125,13 +178,53 @@ int main(int argc, char** argv)
         mb->Mf = sciara->substates->Mf;
 
         mass_balance<<<gridSize, blockSize>>>(mb);
-        CUDA_CHECK(cudaDeviceSynchronize());
         CUDA_CHECK(cudaFree(mb));
 
-        swapCA(&sciara->substates->Sh, &sciara->substates->Sh_next);
-        swapCA(&sciara->substates->ST, &sciara->substates->ST_next);
+        // for (int i = i_start; i < i_end; i++)
+        //     for (int j = j_start; j < j_end; j++)
+        //         massBalance_serial(i, j,
+        //                     sciara->domain->rows,
+        //                     sciara->domain->cols,
+        //                     sciara->X->Xi,
+        //                     sciara->X->Xj,
+        //                     sciara->substates->Sh,
+        //                     sciara->substates->Sh_next,
+        //                     sciara->substates->ST,
+        //                     sciara->substates->ST_next,
+        //                     sciara->substates->Mf);
 
-      
+        CUDA_CHECK(cudaDeviceSynchronize());
+
+        memcpy(sciara->substates->Sz, sciara->substates->Sz_next, sizeof(double) * sciara->domain->rows * sciara->domain->cols);
+        memcpy(sciara->substates->Sh, sciara->substates->Sh_next, sizeof(double) * sciara->domain->rows * sciara->domain->cols);
+        memcpy(sciara->substates->ST, sciara->substates->ST_next, sizeof(double) * sciara->domain->rows * sciara->domain->cols);
+
+        CUDA_CHECK(cudaDeviceSynchronize());
+
+        // for (int i = i_start; i < i_end; i++)
+        //     for (int j = j_start; j < j_end; j++)
+        //         computeNewTemperatureAndSolidification_serial(i, j,
+        //                                             sciara->domain->rows,
+        //                                             sciara->domain->cols,
+        //                                             sciara->parameters->Pepsilon,
+        //                                             sciara->parameters->Psigma,
+        //                                             sciara->parameters->Pclock,
+        //                                             sciara->parameters->Pcool,
+        //                                             sciara->parameters->Prho,
+        //                                             sciara->parameters->Pcv,
+        //                                             sciara->parameters->Pac,
+        //                                             sciara->parameters->PTsol,
+        //                                             sciara->substates->Sz,
+        //                                             sciara->substates->Sz_next,
+        //                                             sciara->substates->Sh,
+        //                                             sciara->substates->Sh_next,
+        //                                             sciara->substates->ST,
+        //                                             sciara->substates->ST_next,
+        //                                             sciara->substates->Mf,
+        //                                             sciara->substates->Mhs,
+        //                                             sciara->substates->Mb);
+
+   
         TempSolidifParams* ts;
 
         cudaMallocManaged(&ts, sizeof(TempSolidifParams));
@@ -159,25 +252,28 @@ int main(int argc, char** argv)
 
         computeNewTemperatureAndSolidification<<<gridSize,blockSize>>>(ts);
         CUDA_CHECK(cudaPeekAtLastError());
-        CUDA_CHECK(cudaDeviceSynchronize());
         CUDA_CHECK(cudaFree(ts));
 
-        swapCA(&sciara->substates->Sz, &sciara->substates->Sz_next);
-        swapCA(&sciara->substates->Sh, &sciara->substates->Sh_next);
-        swapCA(&sciara->substates->ST, &sciara->substates->ST_next);
+        CUDA_CHECK(cudaDeviceSynchronize());
+
+        memcpy(sciara->substates->Sz, sciara->substates->Sz_next, sizeof(double) * sciara->domain->rows * sciara->domain->cols);
+        memcpy(sciara->substates->Sh, sciara->substates->Sh_next, sizeof(double) * sciara->domain->rows * sciara->domain->cols);
+        memcpy(sciara->substates->ST, sciara->substates->ST_next, sizeof(double) * sciara->domain->rows * sciara->domain->cols);
+
+        CUDA_CHECK(cudaDeviceSynchronize());
 
 
-        // if(sciara->simulation->step > 2000){
-        //     return 1;
-        // }
 
         // Global reduction
-        // if (sciara->simulation->step % reduceInterval == 0)
+        if (sciara->simulation->step % reduceInterval == 0)
             total_current_lava = reduceAdd(sciara->domain->rows, sciara->domain->cols, sciara->substates->Sh);
 
         printf("Emitted lava [m]: %lf\n", sciara->simulation->total_emitted_lava);
         printf("Current lava [m]: %lf\n", total_current_lava);
-        if(sciara->simulation->step > 300) return 1;
+        // if(sciara->simulation->step > 300) return 1;
+
+        CUDA_CHECK(cudaDeviceSynchronize());
+
     }
     double cl_time = static_cast<double>(timer.getTimeMilliseconds()) / 1000.0;
     printf("Step %d\n", sciara->simulation->step);

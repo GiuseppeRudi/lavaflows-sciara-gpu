@@ -4,34 +4,35 @@
 #include "../../include/core/constants.h"
 #include "../../include/core/buffer.h"
 
+#include "../../include/core/sciara_fv2.hpp"
 
 // computing kernels, aka elementary processes in the XCA terminology
 // ----------------------------------------------------------------------------
-// void emitLava(
-//     int i,
-//     int j,
-//     int r,
-//     int c,
-//     vector<TVent> &vent,
-//     double elapsed_time,
-//     double Pclock,
-//     double emission_time,
-//     double &total_emitted_lava,
-//     double Pac,
-//     double PTvent,
-//     double *Sh,
-//     double *Sh_next,
-//     double *ST_next)
-// {
-//   for (int k = 0; k < vent.size(); k++)
-//     if (i == vent[k].y() && j == vent[k].x())
-//     {
-//       SET(Sh_next, c, i, j, GET(Sh, c, i, j) + vent[k].thickness(elapsed_time, Pclock, emission_time, Pac));
-//       SET(ST_next, c, i, j, PTvent);
+void emitLava(
+    int i,
+    int j,
+    int r,
+    int c,
+    vector<TVent> &vent,
+    double elapsed_time,
+    double Pclock,
+    double emission_time,
+    double &total_emitted_lava,
+    double Pac,
+    double PTvent,
+    double *Sh,
+    double *Sh_next,
+    double *ST_next)
+{
+  for (int k = 0; k < vent.size(); k++)
+    if (i == vent[k].y() && j == vent[k].x())
+    {
+      SET(Sh_next, c, i, j, GET(Sh, c, i, j) + vent[k].thickness(elapsed_time, Pclock, emission_time, Pac));
+      SET(ST_next, c, i, j, PTvent);
 
-//       total_emitted_lava += vent[k].thickness(elapsed_time, Pclock, emission_time, Pac);
-//     }
-// }
+      total_emitted_lava += vent[k].thickness(elapsed_time, Pclock, emission_time, Pac);
+    }
+}
 
 void computeOutflows_serial(
     int i,
@@ -128,91 +129,91 @@ void computeOutflows_serial(
       BUF_SET(Mf, r, c, k - 1, i, j, 0.0);
 }
 
-// void massBalance(
-//     int i,
-//     int j,
-//     int r,
-//     int c,
-//     int *Xi,
-//     int *Xj,
-//     double *Sh,
-//     double *Sh_next,
-//     double *ST,
-//     double *ST_next,
-//     double *Mf)
-// {
-//   const int inflowsIndices[NUMBER_OF_OUTFLOWS] = {3, 2, 1, 0, 6, 7, 4, 5};
-//   double inFlow;
-//   double outFlow;
-//   double neigh_t;
-//   double initial_h = GET(Sh, c, i, j);
-//   double initial_t = GET(ST, c, i, j);
-//   double h_next = initial_h;
-//   double t_next = initial_h * initial_t;
+void massBalance_serial(
+    int i,
+    int j,
+    int r,
+    int c,
+    int *Xi,
+    int *Xj,
+    double *Sh,
+    double *Sh_next,
+    double *ST,
+    double *ST_next,
+    double *Mf)
+{
+  const int inflowsIndices[NUMBER_OF_OUTFLOWS] = {3, 2, 1, 0, 6, 7, 4, 5};
+  double inFlow;
+  double outFlow;
+  double neigh_t;
+  double initial_h = GET(Sh, c, i, j);
+  double initial_t = GET(ST, c, i, j);
+  double h_next = initial_h;
+  double t_next = initial_h * initial_t;
 
-//   for (int n = 1; n < MOORE_NEIGHBORS; n++)
-//   {
-//     neigh_t = GET(ST, c, i + Xi[n], j + Xj[n]);
-//     inFlow = BUF_GET(Mf, r, c, inflowsIndices[n - 1], i + Xi[n], j + Xj[n]);
+  for (int n = 1; n < MOORE_NEIGHBORS; n++)
+  {
+    neigh_t = GET(ST, c, i + Xi[n], j + Xj[n]);
+    inFlow = BUF_GET(Mf, r, c, inflowsIndices[n - 1], i + Xi[n], j + Xj[n]);
 
-//     outFlow = BUF_GET(Mf, r, c, n - 1, i, j);
+    outFlow = BUF_GET(Mf, r, c, n - 1, i, j);
 
-//     h_next += inFlow - outFlow;
-//     t_next += (inFlow * neigh_t - outFlow * initial_t);
-//   }
+    h_next += inFlow - outFlow;
+    t_next += (inFlow * neigh_t - outFlow * initial_t);
+  }
 
-//   if (h_next > 0)
-//   {
-//     t_next /= h_next;
-//     SET(ST_next, c, i, j, t_next);
-//     SET(Sh_next, c, i, j, h_next);
-//   }
-// }
+  if (h_next > 0)
+  {
+    t_next /= h_next;
+    SET(ST_next, c, i, j, t_next);
+    SET(Sh_next, c, i, j, h_next);
+  }
+}
 
-// void computeNewTemperatureAndSolidification(
-//     int i,
-//     int j,
-//     int r,
-//     int c,
-//     double Pepsilon,
-//     double Psigma,
-//     double Pclock,
-//     double Pcool,
-//     double Prho,
-//     double Pcv,
-//     double Pac,
-//     double PTsol,
-//     double *Sz,
-//     double *Sz_next,
-//     double *Sh,
-//     double *Sh_next,
-//     double *ST,
-//     double *ST_next,
-//     double *Mf,
-//     double *Mhs,
-//     bool *Mb)
-// {
-//   double nT, aus;
-//   double z = GET(Sz, c, i, j);
-//   double h = GET(Sh, c, i, j);
-//   double T = GET(ST, c, i, j);
+void computeNewTemperatureAndSolidification_serial(
+    int i,
+    int j,
+    int r,
+    int c,
+    double Pepsilon,
+    double Psigma,
+    double Pclock,
+    double Pcool,
+    double Prho,
+    double Pcv,
+    double Pac,
+    double PTsol,
+    double *Sz,
+    double *Sz_next,
+    double *Sh,
+    double *Sh_next,
+    double *ST,
+    double *ST_next,
+    double *Mf,
+    double *Mhs,
+    bool *Mb)
+{
+  double nT, aus;
+  double z = GET(Sz, c, i, j);
+  double h = GET(Sh, c, i, j);
+  double T = GET(ST, c, i, j);
 
-//   if (h > 0 && GET(Mb, c, i, j) == false)
-//   {
-//     aus = 1.0 + (3 * pow(T, 3.0) * Pepsilon * Psigma * Pclock * Pcool) / (Prho * Pcv * h * Pac);
-//     nT = T / pow(aus, 1.0 / 3.0);
+  if (h > 0 && GET(Mb, c, i, j) == false)
+  {
+    aus = 1.0 + (3 * pow(T, 3.0) * Pepsilon * Psigma * Pclock * Pcool) / (Prho * Pcv * h * Pac);
+    nT = T / pow(aus, 1.0 / 3.0);
 
-//     if (nT > PTsol) // no solidification
-//       SET(ST_next, c, i, j, nT);
-//     else // solidification
-//     {
-//       SET(Sz_next, c, i, j, z + h);
-//       SET(Sh_next, c, i, j, 0.0);
-//       SET(ST_next, c, i, j, PTsol);
-//       SET(Mhs, c, i, j, GET(Mhs, c, i, j) + h);
-//     }
-//   }
-// }
+    if (nT > PTsol) // no solidification
+      SET(ST_next, c, i, j, nT);
+    else // solidification
+    {
+      SET(Sz_next, c, i, j, z + h);
+      SET(Sh_next, c, i, j, 0.0);
+      SET(ST_next, c, i, j, PTsol);
+      SET(Mhs, c, i, j, GET(Mhs, c, i, j) + h);
+    }
+  }
+}
 
 // void boundaryConditions(int i, int j,
 //                         int r,

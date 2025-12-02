@@ -181,9 +181,10 @@ void computeNewTemperatureAndSolidification(const TempSolidifParams* ts) {
    int i = blockIdx.y * blockDim.y + threadIdx.y;
    int j = blockIdx.x * blockDim.x + threadIdx.x;
 
-  if(i > ts->rows && j> ts->cols)
+ 
+   if (i >= ts->rows || j >= ts->cols)
     return;
-    
+
   double nT, aus;
   double z = GET(ts->Sz, ts->cols, i, j);
   double h = GET(ts->Sh, ts->cols, i, j);

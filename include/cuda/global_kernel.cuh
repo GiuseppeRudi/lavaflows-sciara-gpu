@@ -14,6 +14,5 @@ __global__
 void mass_balance( const MassBalanceParams* mb);
 
 
-
 __global__
 void computeNewTemperatureAndSolidification(const TempSolidifParams* ts);

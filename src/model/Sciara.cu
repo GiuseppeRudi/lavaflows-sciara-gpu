@@ -23,6 +23,18 @@ void allocateSubstates(Sciara *sciara)
 
     CUDA_CHECK(cudaMallocManaged(&sciara->substates->Mb,       nCells * sizeof(bool)));
     CUDA_CHECK(cudaMallocManaged(&sciara->substates->Mhs,      nCells * sizeof(double)));
+
+
+//   sciara->substates->Sz       = new (std::nothrow) double[sciara->domain->rows*sciara->domain->cols];
+//   sciara->substates->Sz_next  = new (std::nothrow) double[sciara->domain->rows*sciara->domain->cols];
+// 	sciara->substates->Sh       = new (std::nothrow) double[sciara->domain->rows*sciara->domain->cols];
+//   sciara->substates->Sh_next  = new (std::nothrow) double[sciara->domain->rows*sciara->domain->cols];
+// 	sciara->substates->ST       = new (std::nothrow) double[sciara->domain->rows*sciara->domain->cols];
+//   sciara->substates->ST_next  = new (std::nothrow) double[sciara->domain->rows*sciara->domain->cols];
+// 	sciara->substates->Mf       = new (std::nothrow) double[sciara->domain->rows*sciara->domain->cols*NUMBER_OF_OUTFLOWS];
+// //sciara->substates->Mv       = new (std::nothrow)    int[sciara->domain->rows*sciara->domain->cols];
+// 	sciara->substates->Mb       = new (std::nothrow)   bool[sciara->domain->rows*sciara->domain->cols];
+// 	sciara->substates->Mhs      = new (std::nothrow) double[sciara->domain->rows*sciara->domain->cols];
 }
 
 void deallocateSubstates(Sciara *sciara)
@@ -37,6 +49,18 @@ void deallocateSubstates(Sciara *sciara)
     // if (sciara->substates->Mv)    cudaFree(sciara->substates->Mv);
     if (sciara->substates->Mb)       cudaFree(sciara->substates->Mb);
     if (sciara->substates->Mhs)      cudaFree(sciara->substates->Mhs);
+
+//   if(sciara->substates->Sz)       delete[] sciara->substates->Sz;
+//   if(sciara->substates->Sz_next)  delete[] sciara->substates->Sz_next;
+// 	if(sciara->substates->Sh)       delete[] sciara->substates->Sh;
+//   if(sciara->substates->Sh_next)  delete[] sciara->substates->Sh_next;
+// 	if(sciara->substates->ST)       delete[] sciara->substates->ST;
+//   if(sciara->substates->ST_next)  delete[] sciara->substates->ST_next;
+// 	if(sciara->substates->Mf)       delete[] sciara->substates->Mf;
+// //if(sciara->substates->Mv)       delete[] sciara->substates->Mv;
+// 	if(sciara->substates->Mb)       delete[] sciara->substates->Mb;
+// 	if(sciara->substates->Mhs)      delete[] sciara->substates->Mhs;
+
 }
 
 void evaluatePowerLawParams(double PTvent, double PTsol, double value_sol, double value_vent, double &k1, double &k2)
@@ -92,6 +116,8 @@ void init(Sciara*& sciara)
   sciara->X = new NeighsRelativeCoords;
   cudaMallocManaged(&sciara->X->Xi,MOORE_NEIGHBORS * sizeof(int));
   cudaMallocManaged(&sciara->X->Xj,MOORE_NEIGHBORS * sizeof(int));
+  // sciara->X->Xi = new int[MOORE_NEIGHBORS];
+  // sciara->X->Xj = new int[MOORE_NEIGHBORS];
   for (int n=0; n<MOORE_NEIGHBORS; n++)
   {
     sciara->X->Xi[n] = _Xi[n];
