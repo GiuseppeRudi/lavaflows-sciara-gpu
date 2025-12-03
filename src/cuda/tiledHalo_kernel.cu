@@ -50,16 +50,16 @@ namespace tiledHalo {
                                ShTiled[0][tc+HALO] = GET(p->Sh, c, i-1, j);}
     
             // BOTTOM HALO
-            if(tr==TILE_Y-1 && i<r-1) { SzTiled[tr+2][tc+HALO] = GET(p->Sz, c, i+1, j);  
-                                      ShTiled[tr+2][tc+HALO] = GET(p->Sh, c, i+1, j);}
+            if(tr==TILE_Y-1 && i<r-1) { SzTiled[tr+(HALO*2)][tc+HALO] = GET(p->Sz, c, i+1, j);  
+                                      ShTiled[tr+(HALO*2)][tc+HALO] = GET(p->Sh, c, i+1, j);}
 
             // LEFT  HALO
             if(tc==0 && j>0) { SzTiled[tr+HALO][0] = GET(p->Sz, c, i, j-1); 
                                ShTiled[tr+HALO][0] = GET(p->Sh, c, i, j-1); }
 
             // RIGHT HALO
-            if(tc==TILE_X-1 && j<c-1) { SzTiled[tr+HALO][tc+2] = GET(p->Sz, c, i, j+1); 
-                                      ShTiled[tr+HALO][tc+2] = GET(p->Sh, c, i, j+1);  }
+            if(tc==TILE_X-1 && j<c-1) { SzTiled[tr+HALO][tc+(HALO*2)] = GET(p->Sz, c, i, j+1); 
+                                      ShTiled[tr+HALO][tc+(HALO*2)] = GET(p->Sh, c, i, j+1);  }
 
 
             // DIAGONAL 
@@ -69,14 +69,14 @@ namespace tiledHalo {
                                                ShTiled[0][0] = GET(p->Sh, c, i-1, j-1); }
 
             // BOTTOM-LEFT
-            if(tr==TILE_Y-1 && i<r-1 && tc==0 && j>0) { SzTiled[tr+2][0] = GET(p->Sz, c, i+1, j-1); 
-                                                      ShTiled[tr+2][0] = GET(p->Sh, c, i+1, j-1); }
+            if(tr==TILE_Y-1 && i<r-1 && tc==0 && j>0) { SzTiled[tr+(HALO*2)][0] = GET(p->Sz, c, i+1, j-1); 
+                                                      ShTiled[tr+(HALO*2)][0] = GET(p->Sh, c, i+1, j-1); }
             // TOP-RIGHT
-            if(tr==0 && i>0 && tc==TILE_X-1 && j<c-1) { SzTiled[0][tc+2] = GET(p->Sz, c, i-1, j+1); 
-                                                      ShTiled[0][tc+2] = GET(p->Sh, c, i-1, j+1); }
+            if(tr==0 && i>0 && tc==TILE_X-1 && j<c-1) { SzTiled[0][tc+(HALO*2)] = GET(p->Sz, c, i-1, j+1); 
+                                                      ShTiled[0][tc+(HALO*2)] = GET(p->Sh, c, i-1, j+1); }
             // BOTTOM-RIGHT
-            if(tr==TILE_Y-1 && i<r-1 && tc==TILE_X-1 && j<c-1) { SzTiled[tr+2][tc+2] = GET(p->Sz, c, i+1, j+1); 
-                                                                 ShTiled[tr+2][tc+2] = GET(p->Sh, c, i+1, j+1); }
+            if(tr==TILE_Y-1 && i<r-1 && tc==TILE_X-1 && j<c-1) { SzTiled[tr+(HALO*2)][tc+(HALO*2)] = GET(p->Sz, c, i+1, j+1); 
+                                                                 ShTiled[tr+(HALO*2)][tc+(HALO*2)] = GET(p->Sh, c, i+1, j+1); }
         } 
 
         
@@ -115,9 +115,6 @@ namespace tiledHalo {
 
                 int ltr = tr+HALO + p->Xi[k]; // local rows 
                 int ltc = tc+HALO + p->Xj[k]; // local cols
-
-                bool neighborInTile = (ltr >= 0 && ltr < TILE_Y_HALO && ltc >= 0 && ltc < TILE_X_HALO);
-
             
                 sz = SzTiled[ltr][ltc];
                 h[k] = ShTiled[ltr][ltc];
@@ -189,16 +186,80 @@ namespace tiledHalo {
         int i = blockIdx.y * TILE_Y + tr;
         int j = blockIdx.x * TILE_X + tc;
 
-        __shared__ double StTiled[TILE_Y][TILE_X];
-        __shared__ double MfTiled[NUMBER_OF_OUTFLOWS][TILE_Y][TILE_X];
+        __shared__ double StTiled[TILE_Y_HALO][TILE_X_HALO];
+        __shared__ double MfTiled[NUMBER_OF_OUTFLOWS][TILE_Y_HALO][TILE_X_HALO];
 
 
         bool inDomain = (i < r && j < c);
 
         if (inDomain) {
-            StTiled[tr][tc] = GET(mb->ST, c, i, j);
+            StTiled[tr+HALO][tc+HALO] = GET(mb->ST, c, i, j);
             for (int k = 0; k < NUMBER_OF_OUTFLOWS; ++k) {
-                MfTiled[k][tr][tc] = BUF_GET(mb->Mf, r, c, k, i, j);
+                MfTiled[k][tr+HALO][tc+HALO] = BUF_GET(mb->Mf, r, c, k, i, j);
+            }
+
+            if(tr==0 && i>0) {
+                StTiled[0][tc+HALO] = GET(mb->ST, c, i-1, j);
+                for (int k = 0; k < NUMBER_OF_OUTFLOWS; ++k) {
+                    MfTiled[k][0][tc+HALO] = BUF_GET(mb->Mf, r, c, k, i-1, j);
+                }
+            }
+    
+            // BOTTOM HALO
+            if(tr==TILE_Y-1 && i<r-1) {
+                StTiled[tr+(HALO*2)][tc+HALO] = GET(mb->ST, c, i+1, j);
+                for (int k = 0; k < NUMBER_OF_OUTFLOWS; ++k) {
+                    MfTiled[k][tr+(HALO*2)][tc+HALO] = BUF_GET(mb->Mf, r, c, k, i+1, j);
+                }
+            }
+
+            // LEFT  HALO
+            if(tc==0 && j>0) {
+                StTiled[tr+HALO][0] = GET(mb->ST, c, i, j-1);
+                for (int k = 0; k < NUMBER_OF_OUTFLOWS; ++k) {
+                    MfTiled[k][tr+HALO][0] = BUF_GET(mb->Mf, r, c, k, i, j-1);
+                }
+            }
+
+            // RIGHT HALO
+            if(tc==TILE_X-1 && j<c-1) {
+                StTiled[tr+HALO][tc+(HALO*2)] = GET(mb->ST, c, i, j+1);
+                for (int k = 0; k < NUMBER_OF_OUTFLOWS; ++k) {
+                    MfTiled[k][tr+HALO][tc+(HALO*2)] = BUF_GET(mb->Mf, r, c, k, i, j+1);
+                }
+            }
+
+            // DIAGONAL 
+
+            // TOP-LEFT
+            if(tr==0 && i>0 && tc==0 && j>0) {
+                StTiled[0][0] = GET(mb->ST, c, i-1, j-1);
+                for (int k = 0; k < NUMBER_OF_OUTFLOWS; ++k) {
+                    MfTiled[k][0][0] = BUF_GET(mb->Mf, r, c, k, i-1, j-1);
+                }
+            }
+
+            // BOTTOM-LEFT
+            if(tr==TILE_Y-1 && i<r-1 && tc==0 && j>0) {
+                StTiled[tr+(HALO*2)][0] = GET(mb->ST, c, i+1, j-1);
+                for (int k = 0; k < NUMBER_OF_OUTFLOWS; ++k) {
+                    MfTiled[k][tr+(HALO*2)][0] = BUF_GET(mb->Mf, r, c, k, i+1, j-1);
+                }
+            }
+            // TOP-RIGHT
+            if(tr==0 && i>0 && tc==TILE_X-1 && j<c-1) {
+                StTiled[0][tc+(HALO*2)] = GET(mb->ST, c, i-1, j+1);
+                for (int k = 0; k < NUMBER_OF_OUTFLOWS; ++k) {
+                    MfTiled[k][0][tc+(HALO*2)] = BUF_GET(mb->Mf, r, c, k, i-1, j+1);
+                }
+            }
+
+            // BOTTOM-RIGHT
+            if(tr==TILE_Y-1 && i<r-1 && tc==TILE_X-1 && j<c-1) {
+                StTiled[tr+(HALO*2)][tc+(HALO*2)] = GET(mb->ST, c, i+1, j+1);
+                for (int k = 0; k < NUMBER_OF_OUTFLOWS; ++k) {
+                    MfTiled[k][tr+(HALO*2)][tc+(HALO*2)] = BUF_GET(mb->Mf, r, c, k, i+1, j+1);
+                }
             }
         } 
         __syncthreads();
@@ -213,8 +274,7 @@ namespace tiledHalo {
         // there is not need to create a shared tiled matrix
         double initial_h = GET(mb->Sh, mb->cols, i, j);
 
-
-        double initial_t = StTiled[tr][tc];
+        double initial_t = StTiled[tr+HALO][tc+HALO];
         double h_next = initial_h;
         double t_next = initial_h * initial_t;
 
@@ -226,21 +286,12 @@ namespace tiledHalo {
             // check if the indexes are inside the global matrix
             if (ni < 0 || nj < 0 || ni >= mb->rows || nj >= mb->cols) continue;
 
-            int ltr = tr + mb->Xi[n]; // local rows 
-            int ltc = tc + mb->Xj[n]; // local cols
+            int ltr = tr + HALO + mb->Xi[n]; // local rows 
+            int ltc = tc + HALO + mb->Xj[n]; // local cols
 
-            bool neighborInTile = (ltr >= 0 && ltr < TILE_Y && ltc >= 0 && ltc < TILE_X);
-
-
-            if(!neighborInTile){
-                neigh_t = GET(mb->ST, mb->cols, ni, nj);
-                inFlow  = BUF_GET(mb->Mf, mb->rows, mb->cols, inflowsIndices[n - 1], ni, nj);
-            } 
-            else {
-                neigh_t = StTiled[ltr][ltc];
-                inFlow  = MfTiled[inflowsIndices[n-1]][ltr][ltc];
-            }
-            outFlow = MfTiled[n-1][tr][tc];
+            neigh_t = StTiled[ltr][ltc];
+            inFlow  = MfTiled[inflowsIndices[n-1]][ltr][ltc];
+            outFlow = MfTiled[n-1][tr+HALO][tc+HALO];
 
 
             h_next += inFlow - outFlow;
