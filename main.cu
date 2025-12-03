@@ -33,7 +33,7 @@ int main(int argc, char** argv)
 
     // setvbuf(stdout, nullptr, _IONBF, 0);
 
-    KernelMode mode = KernelMode::TILED_HALO;
+    KernelMode mode = KernelMode::CFAME;
 
     Sciara* sciara ;
 
@@ -148,7 +148,7 @@ int main(int argc, char** argv)
             case KernelMode::TILED: tiled::compute_outflows<<<gridSize, blockSize>>>(o); break;
             case KernelMode::TILED_HALO: tiledHalo::compute_outflows<<<gridSize, blockSize>>>(o); break;
             case KernelMode::CFAMO: cfamo::compute_outflows<<<gridSize, blockSize>>>(o); break;
-            case KernelMode::CFAME: cfame::compute_outflows<<<gridSize, blockSize>>>(o); break;
+            case KernelMode::CFAME: break;
         }
 
         switch (mode) {
@@ -156,7 +156,7 @@ int main(int argc, char** argv)
             case KernelMode::TILED: tiled::mass_balance<<<gridSize, blockSize>>>(mb); break;
             case KernelMode::TILED_HALO: tiledHalo::mass_balance<<<gridSize, blockSize>>>(mb); break;
             case KernelMode::CFAMO: cfamo::mass_balance<<<gridSize, blockSize>>>(mb); break;
-            case KernelMode::CFAME: cfame::mass_balance<<<gridSize, blockSize>>>(mb); break;
+            case KernelMode::CFAME: cfame::outFlows_balance<<<gridSize, blockSize>>>(o,mb); break;
         }
         //CUDA_CHECK(cudaPeekAtLastError());
 

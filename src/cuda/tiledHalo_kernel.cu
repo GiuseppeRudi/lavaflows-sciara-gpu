@@ -262,6 +262,7 @@ namespace tiledHalo {
                 }
             }
         } 
+        
         __syncthreads();
 
         if (!inDomain) return;

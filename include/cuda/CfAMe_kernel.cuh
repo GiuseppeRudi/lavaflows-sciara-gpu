@@ -6,11 +6,7 @@
 
 namespace cfame{
 __global__
-void compute_outflows( const outFlowsParams* p);
-
-
-__global__
-void mass_balance( const MassBalanceParams* mb);
+void outFlows_balance( const outFlowsParams* p, const MassBalanceParams* mb);
 
 
 __global__

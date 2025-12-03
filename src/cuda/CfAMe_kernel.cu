@@ -5,163 +5,235 @@
 #include "../../include/model/TempSolidifParams.hpp"
 #include "../../include/core/buffer.h"
 #include "../../include/core/constants.h"
+#include "../../include/cuda/kernel_config.cuh"
+
 #include <iostream>
 using namespace std;
 
 namespace cfame {
 
-    // outflows passed to pointer because it's a big struct
-    __global__ void compute_outflows( const outFlowsParams* p) {
 
-        // central cell
-        int i = blockIdx.y * blockDim.y + threadIdx.y;
-        int j = blockIdx.x * blockDim.x + threadIdx.x;
+    __global__ void outFlows_balance( const outFlowsParams* __restrict__ p, const MassBalanceParams* __restrict__ mb) {
+
+        // local index 
+        int tc = threadIdx.x;
+        int tr = threadIdx.y;
 
         // rows and cols
         int c = p->c;
         int r = p->r;
 
+
+        // central cell
+        int i = blockIdx.y * TILE_Y + tr;
+        int j = blockIdx.x * TILE_X + tc;
+
+        __shared__ double SzTiled[TILE_Y_HALO][TILE_X_HALO];
+        __shared__ double ShTiled[TILE_Y_HALO][TILE_X_HALO];
+        __shared__ double StTiled[TILE_Y_HALO][TILE_X_HALO];
+
+
+
+        __shared__ double f_shared[NUMBER_OF_OUTFLOWS][TILE_Y + 2*HALO][TILE_X + 2*HALO];
+
         // boundary conditions
-        if(i < p->r && j < p->c) {
-            bool eliminated[MOORE_NEIGHBORS];
-            double z[MOORE_NEIGHBORS];
-            double h[MOORE_NEIGHBORS];
-            double H[MOORE_NEIGHBORS];
-            double theta[MOORE_NEIGHBORS];
-            double w[MOORE_NEIGHBORS];
-            double Pr[MOORE_NEIGHBORS];
-            double f[MOORE_NEIGHBORS];
-            bool loop;
-            int counter;
-            double sz0, sz, T, avg, rr, hc;
+        bool inDomain = (i < r && j < c);
+        
+        if (inDomain) {
 
-            if (GET(p->Sh, p->c, i, j) <= 0) return;
+            // copy the corresponding cell from the global matrix
+            SzTiled[tr+HALO][tc+HALO] = GET(p->Sz, c, i, j);
+            ShTiled[tr+HALO][tc+HALO] = GET(p->Sh, c, i, j);
+            StTiled[tr+HALO][tc+HALO] = GET(mb->ST, c, i, j);
+
+
+
+            // if the thread is a boundary cell so copy the halo cells
+
+            // TOP HALO
+            if(tr==0 && i>0) { SzTiled[0][tc+HALO] = GET(p->Sz, c, i-1, j);
+                               ShTiled[0][tc+HALO] = GET(p->Sh, c, i-1, j);
+                               StTiled[0][tc+HALO] = GET(p->ST, c, i-1, j);}
+    
+            // BOTTOM HALO
+            if(tr==TILE_Y-1 && i<r-1) { SzTiled[tr+(HALO*2)][tc+HALO] = GET(p->Sz, c, i+1, j);  
+                                      ShTiled[tr+(HALO*2)][tc+HALO] = GET(p->Sh, c, i+1, j);
+                                     StTiled[tr+(HALO*2)][tc+HALO] = GET(p->ST, c, i+1, j);}
+
+            // LEFT  HALO
+            if(tc==0 && j>0) { SzTiled[tr+HALO][0] = GET(p->Sz, c, i, j-1); 
+                               ShTiled[tr+HALO][0] = GET(p->Sh, c, i, j-1);
+                            StTiled[tr+HALO][0] = GET(p->ST, c, i, j-1); }
+
+            // RIGHT HALO
+            if(tc==TILE_X-1 && j<c-1) { SzTiled[tr+HALO][tc+(HALO*2)] = GET(p->Sz, c, i, j+1); 
+                                      ShTiled[tr+HALO][tc+(HALO*2)] = GET(p->Sh, c, i, j+1); 
+                                    StTiled[tr+HALO][tc+(HALO*2)] = GET(p->ST, c, i, j+1);  }
+
+
+            // DIAGONAL 
+
+            // TOP-LEFT
+            if(tr==0 && i>0 && tc==0 && j>0) { SzTiled[0][0] = GET(p->Sz, c, i-1, j-1); 
+                                               ShTiled[0][0] = GET(p->Sh, c, i-1, j-1);
+                                             StTiled[0][0] = GET(p->ST, c, i-1, j-1); }
+
+            // BOTTOM-LEFT
+            if(tr==TILE_Y-1 && i<r-1 && tc==0 && j>0) { SzTiled[tr+(HALO*2)][0] = GET(p->Sz, c, i+1, j-1); 
+                                                      ShTiled[tr+(HALO*2)][0] = GET(p->Sh, c, i+1, j-1);
+                                                     StTiled[tr+(HALO*2)][0] = GET(p->ST, c, i+1, j-1); }
+            // TOP-RIGHT
+            if(tr==0 && i>0 && tc==TILE_X-1 && j<c-1) { SzTiled[0][tc+(HALO*2)] = GET(p->Sz, c, i-1, j+1); 
+                                                      ShTiled[0][tc+(HALO*2)] = GET(p->Sh, c, i-1, j+1); 
+                                                     StTiled[0][tc+(HALO*2)] = GET(p->ST, c, i-1, j+1); }
+            // BOTTOM-RIGHT
+            if(tr==TILE_Y-1 && i<r-1 && tc==TILE_X-1 && j<c-1) { SzTiled[tr+(HALO*2)][tc+(HALO*2)] = GET(p->Sz, c, i+1, j+1); 
+                                                                 ShTiled[tr+(HALO*2)][tc+(HALO*2)] = GET(p->Sh, c, i+1, j+1);
+                                                                  StTiled[tr+(HALO*2)][tc+(HALO*2)] = GET(p->ST, c, i+1, j+1); }
+
+
             
-            // printf("  computeOutflows: h0=%f\n", GET(p->Sh, p->c, i, j));
+        } 
 
-            T = GET(p->ST, p->c, i, j);
-            rr = pow(10, p->_a + p->_b * T);
-            hc = pow(10, p->_c + p->_d * T);
+        
+        __syncthreads();
 
-            // printf("computeOutflows: Cell (%d,%d) T=%f rr=%f hc=%f sz0=%f\n", i, j, T, rr, hc, sz0);
+        if (!inDomain) return;
+        if (ShTiled[tr+HALO][tc+HALO] <= 0.0) return;
+
+        bool eliminated[MOORE_NEIGHBORS];
+        double z[MOORE_NEIGHBORS];
+        double h[MOORE_NEIGHBORS];
+        double H[MOORE_NEIGHBORS];
+        double theta[MOORE_NEIGHBORS];
+        double w[MOORE_NEIGHBORS];
+        double Pr[MOORE_NEIGHBORS];
+        double f[MOORE_NEIGHBORS];
+        bool loop;
+        int counter;
+        double sz0, sz, T, avg, rr, hc;
+
+        
+        // in this case there is no need to create a tiled shared matrix 
+        T = GET(p->ST, p->c, i, j);
+        rr = pow(10, p->_a + p->_b * T);
+        hc = pow(10, p->_c + p->_d * T);
+
+        sz0 = SzTiled[tr+HALO][tc+HALO];
+
+        for (int k = 0; k < MOORE_NEIGHBORS; k++) {
+
+            int ni = i + p->Xi[k];
+            int nj = j + p->Xj[k];
+
+            // checks if the indexs exist in the global matrix 
+            if (ni >= 0 && ni < r && nj >= 0 && nj < c) {
+
+                int ltr = tr+HALO + p->Xi[k]; // local rows 
+                int ltc = tc+HALO + p->Xj[k]; // local cols
+            
+                sz = SzTiled[ltr][ltc];
+                h[k] = ShTiled[ltr][ltc];
+                
+
+                if (k < VON_NEUMANN_NEIGHBORS) z[k] = sz;
+                else z[k] = sz0 - (sz0 - sz) / sqrt(2.0);
+            }
+
+            w[k] = p->Pc;
+            Pr[k] = rr;
+        }
+
+
+        H[0] = z[0];
+        theta[0] = 0;
+        eliminated[0] = false;
+
+        for (int k = 1; k < MOORE_NEIGHBORS; k++) {
+            if (z[0] + h[0] > z[k] + h[k]) {
+                H[k] = z[k] + h[k];
+                theta[k] = atan(((z[0] + h[0]) - (z[k] + h[k])) / w[k]);
+                eliminated[k] = false;
+            }
+            else eliminated[k] = true;
+        }
+
+        do {
+            loop = false;
+            avg = h[0];
+            counter = 0;
 
             for (int k = 0; k < MOORE_NEIGHBORS; k++) {
-                int ni = (int)i + p->Xi[k];
-                int nj = (int)j + p->Xj[k];
-                if (ni >= 0 && ni < (int)r && nj >= 0 && nj < (int)c) {
-                    sz0 = GET(p->Sz, c, i, j);
-                    sz = GET(p->Sz, c, ni, nj);
-                    h[k] = GET(p->Sh, c, ni, nj);
-
-                    if (k < VON_NEUMANN_NEIGHBORS) z[k] = sz;
-                    else z[k] = sz0 - (sz0 - sz) / sqrt(2.0);
+                if (!eliminated[k]) {
+                    avg += H[k];
+                    counter++;
                 }
-
-                w[k] = p->Pc;
-                Pr[k] = rr;
             }
 
-            H[0] = z[0];
-            theta[0] = 0;
-            eliminated[0] = false;
+            if (counter != 0) avg = avg / double(counter);
 
-            for (int k = 1; k < MOORE_NEIGHBORS; k++) {
-                if (z[0] + h[0] > z[k] + h[k]) {
-                    H[k] = z[k] + h[k];
-                    theta[k] = atan(((z[0] + h[0]) - (z[k] + h[k])) / w[k]);
-                    eliminated[k] = false;
+            for (int k = 0; k < MOORE_NEIGHBORS; k++){
+                if (!eliminated[k] && avg <= H[k]) {
+                    eliminated[k] = true;
+                    loop = true;
                 }
-                else eliminated[k] = true;
             }
 
-            do {
-                loop = false;
-                avg = h[0];
-                counter = 0;
+        } while (loop);
 
-                for (int k = 0; k < MOORE_NEIGHBORS; k++) {
-                    if (!eliminated[k]) {
-                        avg += H[k];
-                        counter++;
-                    }
-                }
-
-                if (counter != 0) avg = avg / double(counter);
-
-                for (int k = 0; k < MOORE_NEIGHBORS; k++){
-                    if (!eliminated[k] && avg <= H[k]) {
-                        eliminated[k] = true;
-                        loop = true;
-                    }
-                }
-
-            } while (loop);
-
-            // printf("  computeOutflows: avg=%f counter=%d\n", avg, counter);
-
-            for (int k = 1; k < MOORE_NEIGHBORS; k++) {
-                if (!eliminated[k] && h[0] > hc * cos(theta[k])) {
-                    BUF_SET(p->Mf, r, c, k - 1, i, j, Pr[k] * (avg - H[k]));
-                    // printf("    k=%d outflow=%f\n", k, outflow);
-                } else BUF_SET(p->Mf, r, c, k - 1, i, j, 0.0);
+        for (int k = 1; k < MOORE_NEIGHBORS; ++k) {
+            double fout = 0.0;
+            if (!eliminated[k] && h[0] > hc * cos(theta[k])) {
+                fout = Pr[k] * (avg - H[k]);
             }
+            // scrivi il flusso DAL centro verso direzione k-1
+            f_shared[k-1][tr+HALO][tc+HALO] = fout;
         }
 
-    }
 
+        __syncthreads();
 
-    __global__ void mass_balance( const MassBalanceParams* mb) {
-        int  i = blockIdx.y * blockDim.y + threadIdx.y;
-        int j = blockIdx.x * blockDim.x + threadIdx.x;
-
-        if (i >= mb->rows || j >= mb->cols) {
-            return;
-        }
-
-        const int inflowsIndices[8] = {3, 2, 1, 0, 6, 7, 4, 5};
+        const int inflowsIndices[NUMBER_OF_OUTFLOWS] = {3, 2, 1, 0, 6, 7, 4, 5};
         double inFlow;
         double outFlow;
         double neigh_t;
 
-        double initial_h = GET(mb->Sh, mb->cols, i, j);
-        double initial_t = GET(mb->ST, mb->cols, i, j);
+        double initial_h = ShTiled[tr+HALO][tc+HALO];
+
+        double initial_t = StTiled[tr+HALO][tc+HALO];
+
         double h_next = initial_h;
         double t_next = initial_h * initial_t;
-
-        // if ((i == 114 && j == 71) || (i == 114 && j == 77)) {
-        //     printf("Cell (%d,%d) initial_h=%f initial_t=%f\n", i, j, initial_h, initial_t);
-        // }
 
         for (int n = 1; n < MOORE_NEIGHBORS; ++n) {
             int ni = i + mb->Xi[n];
             int nj = j + mb->Xj[n];
 
-            if (ni < 0 || nj < 0 || ni >= mb->rows || nj >= mb->cols) {
+            // fuori dal dominio globale? salta
+            if (ni < 0 || nj < 0 || ni >= mb->rows || nj >= mb->cols)
                 continue;
-            }
 
-            neigh_t = GET(mb->ST, mb->cols, ni, nj);
+            int ltr = tr + HALO + mb->Xi[n];
+            int ltc = tc + HALO + mb->Xj[n];
 
-            inFlow  = BUF_GET(mb->Mf, mb->rows, mb->cols, inflowsIndices[n - 1], ni, nj);
-            outFlow = BUF_GET(mb->Mf, mb->rows, mb->cols, n - 1, i, j);
+            // temperatura del vicino (la hai già in StTiled con halo)
+            neigh_t = StTiled[ltr][ltc];
 
-            // if ((i == 114 && j == 71) || (i == 114 && j == 77)) {
-            //     printf("  n=%d -> ni=%d nj=%d inFlow=%f outFlow=%f neigh_t=%f\n", n, ni, nj, inFlow, outFlow, neigh_t);
-            // }
+            // inflow = flusso dal vicino verso il centro
+            inFlow = f_shared[inflowsIndices[n-1]][ltr][ltc];
+
+            // outflow = flusso dal centro verso quel vicino
+            outFlow = f_shared[n-1][tr+HALO][tc+HALO];
 
             h_next += inFlow - outFlow;
             t_next += (inFlow * neigh_t - outFlow * initial_t);
         }
 
-        if (h_next > 0) {
+        if (h_next > 0.0) {
             t_next /= h_next;
             SET(mb->ST_next, mb->cols, i, j, t_next);
             SET(mb->Sh_next, mb->cols, i, j, h_next);
         }
-
-        // if ((i == 114 && j == 71) || (i == 114 && j == 77)) {
-        //     printf("  Final: h_next=%f t_next=%f\n", h_next, t_next);
-        // }
     }
 
 
