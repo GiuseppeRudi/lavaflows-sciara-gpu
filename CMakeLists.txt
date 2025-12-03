@@ -54,3 +54,7 @@ target_include_directories(sciara_cuda PRIVATE
 set_target_properties(sciara_cuda PROPERTIES
     CUDA_SEPARABLE_COMPILATION ON
 )
+
+# target_compile_options(sciara_cuda PRIVATE
+#     $<$<COMPILE_LANGUAGE:CUDA>:--fmad=false>
+# )

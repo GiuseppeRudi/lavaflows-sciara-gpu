@@ -46,7 +46,7 @@ void emitLavaAllVents(const LavaEmitParams &p)
         int i = v.y();
         int j = v.x();
 
-        double th = v.thickness(p.elapsed_time ? *p.elapsed_time: 0.0,   
+        double th = v.thickness(*p.elapsed_time,   
                               p.Pclock,
                               p.emission_time,
                               p.Pac);
@@ -56,7 +56,7 @@ void emitLavaAllVents(const LavaEmitParams &p)
 
         SET(p.ST_next, p.cols, i, j, p.PTvent);
 
-        *(p.total_emitted_lava) += th;
+        *p.total_emitted_lava += th;
     }
 }
 

@@ -46,23 +46,18 @@ __global__ void compute_outflows( const outFlowsParams* p) {
         rr = pow(10, p->_a + p->_b * T);
         hc = pow(10, p->_c + p->_d * T);
 
-        sz0 = GET(p->Sz, c, i, j);
-
         // printf("computeOutflows: Cell (%d,%d) T=%f rr=%f hc=%f sz0=%f\n", i, j, T, rr, hc, sz0);
 
         for (int k = 0; k < MOORE_NEIGHBORS; k++) {
             int ni = (int)i + p->Xi[k];
             int nj = (int)j + p->Xj[k];
             if (ni >= 0 && ni < (int)r && nj >= 0 && nj < (int)c) {
-                sz = GET(p->Sz, c, i + p->Xi[k], j + p->Xj[k]);
-                h[k] = GET(p->Sh, c, i + p->Xi[k], j + p->Xj[k]);
+                sz0 = GET(p->Sz, c, i, j);
+                sz = GET(p->Sz, c, ni, nj);
+                h[k] = GET(p->Sh, c, ni, nj);
 
                 if (k < VON_NEUMANN_NEIGHBORS) z[k] = sz;
                 else z[k] = sz0 - (sz0 - sz) / sqrt(2.0);
-            } else {
-                sz = -1;
-                z[k] = sz;
-                h[k] = -1;
             }
 
             w[k] = p->Pc;
@@ -74,7 +69,7 @@ __global__ void compute_outflows( const outFlowsParams* p) {
         eliminated[0] = false;
 
         for (int k = 1; k < MOORE_NEIGHBORS; k++) {
-            if (z[0] + h[0] > z[k] + h[k] && z[k]!=-1 && h[k]!=-1) {
+            if (z[0] + h[0] > z[k] + h[k]) {
                 H[k] = z[k] + h[k];
                 theta[k] = atan(((z[0] + h[0]) - (z[k] + h[k])) / w[k]);
                 eliminated[k] = false;
@@ -94,13 +89,12 @@ __global__ void compute_outflows( const outFlowsParams* p) {
                 }
             }
 
-            if (counter != 0) {
-                avg = avg / double(counter);
-                for (int k = 0; k < MOORE_NEIGHBORS; k++){
-                    if (!eliminated[k] && avg <= H[k]) {
-                        eliminated[k] = true;
-                        loop = true;
-                    }
+            if (counter != 0) avg = avg / double(counter);
+
+            for (int k = 0; k < MOORE_NEIGHBORS; k++){
+                if (!eliminated[k] && avg <= H[k]) {
+                    eliminated[k] = true;
+                    loop = true;
                 }
             }
 
@@ -110,8 +104,7 @@ __global__ void compute_outflows( const outFlowsParams* p) {
 
         for (int k = 1; k < MOORE_NEIGHBORS; k++) {
             if (!eliminated[k] && h[0] > hc * cos(theta[k])) {
-                double outflow = Pr[k] * (avg - H[k]);
-                BUF_SET(p->Mf, r, c, k - 1, i, j, outflow);
+                BUF_SET(p->Mf, r, c, k - 1, i, j, Pr[k] * (avg - H[k]));
                 // printf("    k=%d outflow=%f\n", k, outflow);
             } else BUF_SET(p->Mf, r, c, k - 1, i, j, 0.0);
         }
@@ -163,7 +156,7 @@ __global__ void mass_balance( const MassBalanceParams* mb) {
         t_next += (inFlow * neigh_t - outFlow * initial_t);
     }
 
-    if (h_next > 0.0) {
+    if (h_next > 0) {
         t_next /= h_next;
         SET(mb->ST_next, mb->cols, i, j, t_next);
         SET(mb->Sh_next, mb->cols, i, j, h_next);
@@ -177,28 +170,26 @@ __global__ void mass_balance( const MassBalanceParams* mb) {
 
 __global__
 void computeNewTemperatureAndSolidification(const TempSolidifParams* ts) {
+    int i = blockIdx.y * blockDim.y + threadIdx.y;
+    int j = blockIdx.x * blockDim.x + threadIdx.x;
 
-   int i = blockIdx.y * blockDim.y + threadIdx.y;
-   int j = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i >= ts->rows || j >= ts->cols) return;
 
- 
-   if (i >= ts->rows || j >= ts->cols)
-    return;
-
-  double nT, aus;
-  double z = GET(ts->Sz, ts->cols, i, j);
-  double h = GET(ts->Sh, ts->cols, i, j);
-  double T = GET(ts->ST, ts->cols, i, j);
-  if (h > 0 && GET(ts->Mb, ts->cols, i, j) == false) {
-    aus = 1.0 + (3 * pow(T, 3.0) * ts->Pepsilon * ts->Psigma * ts->Pclock * ts->Pcool) / (ts->Prho * ts->Pcv * h * ts->Pac);
-    nT = T / pow(aus, 1.0 / 3.0);
-    // no solidification
-    if (nT > ts->PTsol) SET(ts->ST_next, ts->cols, i, j, nT);
-    else { // solidification 
-      SET(ts->Sz_next, ts->cols, i, j, z + h);
-      SET(ts->Sh_next, ts->cols, i, j, 0.0);
-      SET(ts->ST_next, ts->cols, i, j, ts->PTsol);
-      SET(ts->Mhs, ts->cols, i, j, GET(ts->Mhs, ts->cols, i, j) + h);
+    double nT, aus;
+    double z = GET(ts->Sz, ts->cols, i, j);
+    double h = GET(ts->Sh, ts->cols, i, j);
+    double T = GET(ts->ST, ts->cols, i, j);
+    if (h > 0 && GET(ts->Mb, ts->cols, i, j) == false) {
+        // aus = 1.0 + (3 * T * T * T * ts->Pepsilon * ts->Psigma * ts->Pclock * ts->Pcool) / (ts->Prho * ts->Pcv * h * ts->Pac);
+        aus = 1.0 + (3 * pow(T, 3.0) * ts->Pepsilon * ts->Psigma * ts->Pclock * ts->Pcool) / (ts->Prho * ts->Pcv * h * ts->Pac);
+        nT = T / pow(aus, 1.0 / 3.0);
+        // no solidification
+        if (nT > ts->PTsol) SET(ts->ST_next, ts->cols, i, j, nT);
+        else { // solidification 
+            SET(ts->Sz_next, ts->cols, i, j, z + h);
+            SET(ts->Sh_next, ts->cols, i, j, 0.0);
+            SET(ts->ST_next, ts->cols, i, j, ts->PTsol);
+            SET(ts->Mhs, ts->cols, i, j, GET(ts->Mhs, ts->cols, i, j) + h);
+        }
     }
-  }
 }

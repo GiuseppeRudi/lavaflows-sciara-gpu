@@ -36,7 +36,6 @@ int main(int argc, char** argv)
 
     CUDA_CHECK(cudaDeviceSynchronize());
 
-
     // cuda kernel 
     dim3 blockSize(BLOCK_DIM_X, BLOCK_DIM_Y);
     dim3 gridSize(GRID_SIZE_X, GRID_SIZE_Y);
@@ -81,8 +80,6 @@ int main(int argc, char** argv)
     o -> _c = sciara->parameters->c;
     o -> _d = sciara->parameters->d;
 
-
-
     MassBalanceParams* mb;
     cudaMallocManaged(&mb, sizeof(MassBalanceParams));
     mb->rows = sciara->domain->rows;
@@ -117,66 +114,50 @@ int main(int argc, char** argv)
     ts->Mhs     = sciara->substates->Mhs;
     ts->Mb      = sciara->substates->Mb;
 
-
     util::Timer timer;
-
-    printf("Thickness threshold [m]: %lf\n", thickness_threshold);
 
     size_t nbytes = sciara->domain->rows * sciara->domain->cols * sizeof(double);
 
-
-    while ((max_steps > 0 && sciara->simulation->step < max_steps) || (sciara->simulation->elapsed_time <= sciara->simulation->effusion_duration) || (total_current_lava == -1 || total_current_lava > thickness_threshold))
-    {
-
-
+    while ((max_steps > 0 && sciara->simulation->step < max_steps) || (sciara->simulation->elapsed_time <= sciara->simulation->effusion_duration) || (total_current_lava == -1 || total_current_lava > thickness_threshold)) {
         sciara->simulation->elapsed_time += sciara->parameters->Pclock;
         sciara->simulation->step++;
-        std::cout << "=== Simulation Step " << sciara->simulation->step << " ===\n";
-        printf("Elapsed time [s]: %lf\n", static_cast<double>(timer.getTimeMilliseconds()) / 1000.0);
-       
+        if (sciara->simulation->step % 100 == 0) {
+            std::cout << "=== Simulation Step " << sciara->simulation->step << " ===\n";
+            printf("Elapsed time [s]: %lf\n", static_cast<double>(timer.getTimeMilliseconds()) / 1000.0);
+        }
+
+
         emitLavaAllVents(lp);
-
         CUDA_CHECK(cudaDeviceSynchronize());
-
-
         CUDA_CHECK(cudaMemcpy(sciara->substates->Sh, sciara->substates->Sh_next, nbytes, cudaMemcpyDeviceToDevice));
         CUDA_CHECK(cudaMemcpy(sciara->substates->ST, sciara->substates->ST_next, nbytes, cudaMemcpyDeviceToDevice));
-
 
         compute_outflows<<<gridSize, blockSize>>>(o);
-        CUDA_CHECK(cudaPeekAtLastError());
-
-    
+        // CUDA_CHECK(cudaPeekAtLastError());
 
         mass_balance<<<gridSize, blockSize>>>(mb);
-
-
+        // CUDA_CHECK(cudaPeekAtLastError());
         CUDA_CHECK(cudaMemcpy(sciara->substates->Sh, sciara->substates->Sh_next, nbytes, cudaMemcpyDeviceToDevice));
         CUDA_CHECK(cudaMemcpy(sciara->substates->ST, sciara->substates->ST_next, nbytes, cudaMemcpyDeviceToDevice));
 
-        computeNewTemperatureAndSolidification<<<gridSize,blockSize>>>(ts);
-        CUDA_CHECK(cudaPeekAtLastError());
-
+        // computeNewTemperatureAndSolidification<<<gridSize,blockSize>>>(ts);
+        // CUDA_CHECK(cudaPeekAtLastError());
         CUDA_CHECK(cudaMemcpy(sciara->substates->Sz, sciara->substates->Sz_next, nbytes, cudaMemcpyDeviceToDevice));
         CUDA_CHECK(cudaMemcpy(sciara->substates->Sh, sciara->substates->Sh_next, nbytes, cudaMemcpyDeviceToDevice));
         CUDA_CHECK(cudaMemcpy(sciara->substates->ST, sciara->substates->ST_next, nbytes, cudaMemcpyDeviceToDevice));
-
         CUDA_CHECK(cudaDeviceSynchronize());
 
         // Global reduction
         if (sciara->simulation->step % reduceInterval == 0)
             total_current_lava = reduceAdd(sciara->domain->rows, sciara->domain->cols, sciara->substates->Sh);
 
-        printf("Emitted lava [m]: %lf\n", sciara->simulation->total_emitted_lava);
-        printf("Current lava [m]: %lf\n", total_current_lava);
+        if (sciara->simulation->step % 100 == 0) {
+            printf("Emitted lava [m]: %lf\n", sciara->simulation->total_emitted_lava);
+            printf("Current lava [m]: %lf\n", total_current_lava);
+        }
         // if(sciara->simulation->step > 300) return 1;
 
     }
-    double cl_time = static_cast<double>(timer.getTimeMilliseconds()) / 1000.0;
-    printf("Step %d\n", sciara->simulation->step);
-    printf("Elapsed time [s]: %lf\n", cl_time);
-    printf("Emitted lava [m]: %lf\n", sciara->simulation->total_emitted_lava);
-    printf("Current lava [m]: %lf\n", total_current_lava);
 
     printf("Saving output to %s...\n", argv[OUTPUT_PATH_ID]);
     saveConfiguration(argv[OUTPUT_PATH_ID], sciara);
@@ -186,3 +167,7 @@ int main(int argc, char** argv)
 
     return 0;
 }
+
+// allo step 4686 la current lava inizia a variare da quella sequenziale
+// allo step 63 c'è la prima solidificazione
+// allo step ~~ 7900 non viene più emessa lava
