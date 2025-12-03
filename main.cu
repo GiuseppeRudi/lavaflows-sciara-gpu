@@ -33,14 +33,15 @@ int main(int argc, char** argv)
 
     // setvbuf(stdout, nullptr, _IONBF, 0);
 
-    KernelMode mode = KernelMode::TILED;
+    KernelMode mode = KernelMode::GLOBAL;
 
-    Sciara* sciara;
+    Sciara* sciara ;
+
 
     // cudaMallocManaged
     init(sciara);
 
-    CUDA_CHECK(cudaDeviceSynchronize());
+
 
     // cuda kernel 
     dim3 blockSize(BLOCK_DIM_X, BLOCK_DIM_Y);
@@ -149,7 +150,7 @@ int main(int argc, char** argv)
             case KernelMode::CFAMO: cfamo::compute_outflows<<<gridSize, blockSize>>>(o); break;
             case KernelMode::CFAME: cfame::compute_outflows<<<gridSize, blockSize>>>(o); break;
         }
-        // CUDA_CHECK(cudaPeekAtLastError());
+        //CUDA_CHECK(cudaPeekAtLastError());
 
         switch (mode) {
             case KernelMode::GLOBAL: global::mass_balance<<<gridSize, blockSize>>>(mb); break;
@@ -158,7 +159,7 @@ int main(int argc, char** argv)
             case KernelMode::CFAMO: cfamo::mass_balance<<<gridSize, blockSize>>>(mb); break;
             case KernelMode::CFAME: cfame::mass_balance<<<gridSize, blockSize>>>(mb); break;
         }
-        // CUDA_CHECK(cudaPeekAtLastError());
+        //CUDA_CHECK(cudaPeekAtLastError());
 
         CUDA_CHECK(cudaMemcpy(sciara->substates->Sh, sciara->substates->Sh_next, nbytes, cudaMemcpyDeviceToDevice));
         CUDA_CHECK(cudaMemcpy(sciara->substates->ST, sciara->substates->ST_next, nbytes, cudaMemcpyDeviceToDevice));
@@ -171,7 +172,7 @@ int main(int argc, char** argv)
             case KernelMode::CFAMO: cfamo::computeNewTemperatureAndSolidification<<<gridSize,blockSize>>>(ts); break;
             case KernelMode::CFAME: cfame::computeNewTemperatureAndSolidification<<<gridSize,blockSize>>>(ts); break;
         }
-        // CUDA_CHECK(cudaPeekAtLastError());
+        //CUDA_CHECK(cudaPeekAtLastError());
 
         CUDA_CHECK(cudaMemcpy(sciara->substates->Sz, sciara->substates->Sz_next, nbytes, cudaMemcpyDeviceToDevice));
         CUDA_CHECK(cudaMemcpy(sciara->substates->Sh, sciara->substates->Sh_next, nbytes, cudaMemcpyDeviceToDevice));
