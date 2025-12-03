@@ -12,7 +12,7 @@ using namespace std;
 namespace tiled {
 
     // outflows passed to pointer because it's a big struct
-    __global__ void compute_outflows( const outFlowsParams* p) {
+    __global__ void compute_outflows( const outFlowsParams* __restrict__ p) {
 
         // local index 
         int tc = threadIdx.x;
@@ -140,7 +140,7 @@ namespace tiled {
         }
     }
 
-    __global__ void mass_balance( const MassBalanceParams* mb) {
+    __global__ void mass_balance( const MassBalanceParams* __restrict__ mb) {
 
         // local index 
         int tc = threadIdx.x;
@@ -222,7 +222,7 @@ namespace tiled {
 
 
     __global__
-    void computeNewTemperatureAndSolidification(const TempSolidifParams* ts) {
+    void computeNewTemperatureAndSolidification(const TempSolidifParams* __restrict__ ts) {
         int i = blockIdx.y * blockDim.y + threadIdx.y;
         int j = blockIdx.x * blockDim.x + threadIdx.x;
 
@@ -235,7 +235,9 @@ namespace tiled {
         if (h > 0 && GET(ts->Mb, ts->cols, i, j) == false) {
             // aus = 1.0 + (3 * T * T * T * ts->Pepsilon * ts->Psigma * ts->Pclock * ts->Pcool) / (ts->Prho * ts->Pcv * h * ts->Pac);
             aus = 1.0 + (3 * pow(T, 3.0) * ts->Pepsilon * ts->Psigma * ts->Pclock * ts->Pcool) / (ts->Prho * ts->Pcv * h * ts->Pac);
+            // nT = T / cbrt(aus);
             nT = T / pow(aus, 1.0 / 3.0);
+
             // no solidification
             if (nT > ts->PTsol) SET(ts->ST_next, ts->cols, i, j, nT);
             else { // solidification 
@@ -246,7 +248,5 @@ namespace tiled {
             }
         }
     }
-
-
 }
 

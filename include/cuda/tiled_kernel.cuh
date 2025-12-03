@@ -9,14 +9,14 @@
 
 namespace tiled{
 __global__
-void compute_outflows( const outFlowsParams* p);
+void compute_outflows( const outFlowsParams* __restrict__ p);
 
 
 __global__
-void mass_balance( const MassBalanceParams* mb);
+void mass_balance( const MassBalanceParams* __restrict__ mb);
 
 
 __global__
-void computeNewTemperatureAndSolidification(const TempSolidifParams* ts);
+void computeNewTemperatureAndSolidification(const TempSolidifParams* __restrict__ ts);
 }
 

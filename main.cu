@@ -144,19 +144,19 @@ int main(int argc, char** argv)
 
         switch (mode) {
             case KernelMode::GLOBAL: global::compute_outflows<<<gridSize, blockSize>>>(o); break;
-            case KernelMode::TILED:tiled::compute_outflows<<<gridSize, blockSize>>>(o);  break;
-            case KernelMode::TILED_HALO:tiledHalo::compute_outflows<<<gridSize, blockSize>>>(o);break;
+            case KernelMode::TILED: tiled::compute_outflows<<<gridSize, blockSize>>>(o); break;
+            case KernelMode::TILED_HALO: tiledHalo::compute_outflows<<<gridSize, blockSize>>>(o); break;
             case KernelMode::CFAMO: cfamo::compute_outflows<<<gridSize, blockSize>>>(o); break;
-            case KernelMode::CFAME:cfame::compute_outflows<<<gridSize, blockSize>>>(o); break;
+            case KernelMode::CFAME: cfame::compute_outflows<<<gridSize, blockSize>>>(o); break;
         }
         // CUDA_CHECK(cudaPeekAtLastError());
 
         switch (mode) {
             case KernelMode::GLOBAL: global::mass_balance<<<gridSize, blockSize>>>(mb); break;
-            case KernelMode::TILED:tiled::mass_balance<<<gridSize, blockSize>>>(mb);  break;
-            case KernelMode::TILED_HALO:tiledHalo::mass_balance<<<gridSize, blockSize>>>(mb);break;
+            case KernelMode::TILED: tiled::mass_balance<<<gridSize, blockSize>>>(mb); break;
+            case KernelMode::TILED_HALO: tiledHalo::mass_balance<<<gridSize, blockSize>>>(mb); break;
             case KernelMode::CFAMO: cfamo::mass_balance<<<gridSize, blockSize>>>(mb); break;
-            case KernelMode::CFAME:cfame::mass_balance<<<gridSize, blockSize>>>(mb); break;
+            case KernelMode::CFAME: cfame::mass_balance<<<gridSize, blockSize>>>(mb); break;
         }
         // CUDA_CHECK(cudaPeekAtLastError());
 
@@ -166,10 +166,10 @@ int main(int argc, char** argv)
 
         switch (mode) {
             case KernelMode::GLOBAL: global::computeNewTemperatureAndSolidification<<<gridSize,blockSize>>>(ts); break;
-            case KernelMode::TILED:tiled::computeNewTemperatureAndSolidification<<<gridSize,blockSize>>>(ts);  break;
-            case KernelMode::TILED_HALO:tiledHalo::computeNewTemperatureAndSolidification<<<gridSize,blockSize>>>(ts);break;
-            case KernelMode::CFAMO: cfamo::computeNewTemperatureAndSolidification<<<gridSize,blockSize>>>(ts);break;
-            case KernelMode::CFAME:cfame::computeNewTemperatureAndSolidification<<<gridSize,blockSize>>>(ts); break;
+            case KernelMode::TILED: tiled::computeNewTemperatureAndSolidification<<<gridSize,blockSize>>>(ts); break;
+            case KernelMode::TILED_HALO: tiledHalo::computeNewTemperatureAndSolidification<<<gridSize,blockSize>>>(ts); break;
+            case KernelMode::CFAMO: cfamo::computeNewTemperatureAndSolidification<<<gridSize,blockSize>>>(ts); break;
+            case KernelMode::CFAME: cfame::computeNewTemperatureAndSolidification<<<gridSize,blockSize>>>(ts); break;
         }
         // CUDA_CHECK(cudaPeekAtLastError());
 
