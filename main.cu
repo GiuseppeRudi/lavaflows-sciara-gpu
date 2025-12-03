@@ -33,7 +33,7 @@ int main(int argc, char** argv)
 
     // setvbuf(stdout, nullptr, _IONBF, 0);
 
-    KernelMode mode = KernelMode::GLOBAL;
+    KernelMode mode = KernelMode::TILED_HALO;
 
     Sciara* sciara ;
 
@@ -150,7 +150,6 @@ int main(int argc, char** argv)
             case KernelMode::CFAMO: cfamo::compute_outflows<<<gridSize, blockSize>>>(o); break;
             case KernelMode::CFAME: cfame::compute_outflows<<<gridSize, blockSize>>>(o); break;
         }
-        //CUDA_CHECK(cudaPeekAtLastError());
 
         switch (mode) {
             case KernelMode::GLOBAL: global::mass_balance<<<gridSize, blockSize>>>(mb); break;
