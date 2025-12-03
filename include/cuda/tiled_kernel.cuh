@@ -3,9 +3,20 @@
 //
 #pragma once
 
+#include "../../include/model/MassBalanceParams.hpp"
+#include "../../include/model/TempSolidifParams.hpp"
+#include "../model/outFlowsParams.hpp"
+
+namespace tiled{
 __global__
-void tile_kernel(
-    double* temperatureCurrent,
-    double* temperatureNext,
-    unsigned int cols,
-    unsigned int rows);
+void compute_outflows( const outFlowsParams* p);
+
+
+__global__
+void mass_balance( const MassBalanceParams* mb);
+
+
+__global__
+void computeNewTemperatureAndSolidification(const TempSolidifParams* ts);
+}
+

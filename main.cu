@@ -3,7 +3,14 @@
 #include "malloc.h"
 #include <iostream>
 #include <stdio.h>
+
 #include "include/cuda/global_kernel.cuh"
+#include "include/cuda/tiled_kernel.cuh"
+#include "include/cuda/tiledHalo_kernel.cuh"
+#include "include/cuda/CfAMe_kernel.cuh"
+#include "include/cuda/CfAMo_kernel.cuh"
+
+
 #include "include/core/kernelMode.h"
 #include "include/model/Sciara.cuh"
 #include "include/core/args.h"
@@ -14,7 +21,6 @@
 #include "include/model/LavaEmitParams.hpp"
 #include "include/model/MassBalanceParams.hpp"
 #include "include/model/outFlowsParams.hpp"
-#include "include/core/swapCA.h"
 #include "include/cuda/cuda_check.cuh"
 #include "include/model/TempSolidifParams.hpp"
 using namespace std;
@@ -27,7 +33,7 @@ int main(int argc, char** argv)
 
     // setvbuf(stdout, nullptr, _IONBF, 0);
 
-    KernelMode mode = KernelMode::GLOBAL;
+    KernelMode mode = KernelMode::TILED;
 
     Sciara* sciara;
 
@@ -128,23 +134,49 @@ int main(int argc, char** argv)
 
 
         emitLavaAllVents(lp);
+
         CUDA_CHECK(cudaDeviceSynchronize());
+
         CUDA_CHECK(cudaMemcpy(sciara->substates->Sh, sciara->substates->Sh_next, nbytes, cudaMemcpyDeviceToDevice));
         CUDA_CHECK(cudaMemcpy(sciara->substates->ST, sciara->substates->ST_next, nbytes, cudaMemcpyDeviceToDevice));
 
-        compute_outflows<<<gridSize, blockSize>>>(o);
+
+
+        switch (mode) {
+            case KernelMode::GLOBAL: global::compute_outflows<<<gridSize, blockSize>>>(o); break;
+            case KernelMode::TILED:tiled::compute_outflows<<<gridSize, blockSize>>>(o);  break;
+            case KernelMode::TILED_HALO:tiledHalo::compute_outflows<<<gridSize, blockSize>>>(o);break;
+            case KernelMode::CFAMO: cfamo::compute_outflows<<<gridSize, blockSize>>>(o); break;
+            case KernelMode::CFAME:cfame::compute_outflows<<<gridSize, blockSize>>>(o); break;
+        }
         // CUDA_CHECK(cudaPeekAtLastError());
 
-        mass_balance<<<gridSize, blockSize>>>(mb);
+        switch (mode) {
+            case KernelMode::GLOBAL: global::mass_balance<<<gridSize, blockSize>>>(mb); break;
+            case KernelMode::TILED:tiled::mass_balance<<<gridSize, blockSize>>>(mb);  break;
+            case KernelMode::TILED_HALO:tiledHalo::mass_balance<<<gridSize, blockSize>>>(mb);break;
+            case KernelMode::CFAMO: cfamo::mass_balance<<<gridSize, blockSize>>>(mb); break;
+            case KernelMode::CFAME:cfame::mass_balance<<<gridSize, blockSize>>>(mb); break;
+        }
         // CUDA_CHECK(cudaPeekAtLastError());
+
         CUDA_CHECK(cudaMemcpy(sciara->substates->Sh, sciara->substates->Sh_next, nbytes, cudaMemcpyDeviceToDevice));
         CUDA_CHECK(cudaMemcpy(sciara->substates->ST, sciara->substates->ST_next, nbytes, cudaMemcpyDeviceToDevice));
 
-        // computeNewTemperatureAndSolidification<<<gridSize,blockSize>>>(ts);
+
+        switch (mode) {
+            case KernelMode::GLOBAL: global::computeNewTemperatureAndSolidification<<<gridSize,blockSize>>>(ts); break;
+            case KernelMode::TILED:tiled::computeNewTemperatureAndSolidification<<<gridSize,blockSize>>>(ts);  break;
+            case KernelMode::TILED_HALO:tiledHalo::computeNewTemperatureAndSolidification<<<gridSize,blockSize>>>(ts);break;
+            case KernelMode::CFAMO: cfamo::computeNewTemperatureAndSolidification<<<gridSize,blockSize>>>(ts);break;
+            case KernelMode::CFAME:cfame::computeNewTemperatureAndSolidification<<<gridSize,blockSize>>>(ts); break;
+        }
         // CUDA_CHECK(cudaPeekAtLastError());
+
         CUDA_CHECK(cudaMemcpy(sciara->substates->Sz, sciara->substates->Sz_next, nbytes, cudaMemcpyDeviceToDevice));
         CUDA_CHECK(cudaMemcpy(sciara->substates->Sh, sciara->substates->Sh_next, nbytes, cudaMemcpyDeviceToDevice));
         CUDA_CHECK(cudaMemcpy(sciara->substates->ST, sciara->substates->ST_next, nbytes, cudaMemcpyDeviceToDevice));
+
         CUDA_CHECK(cudaDeviceSynchronize());
 
         // Global reduction

@@ -6,6 +6,7 @@
 #include "../model/outFlowsParams.hpp"
 #pragma once
 
+namespace global{
 __global__
 void compute_outflows( const outFlowsParams* p);
 
@@ -16,3 +17,6 @@ void mass_balance( const MassBalanceParams* mb);
 
 __global__
 void computeNewTemperatureAndSolidification(const TempSolidifParams* ts);
+}
+
+
