@@ -16,8 +16,9 @@ add_executable(sciara_cuda
     src/cuda/CfAMo_kernel.cu
     src/cuda/global_kernel.cu
     src/cuda/tiled_kernel.cu
+    src/cuda/emitLava_kernel.cu
     src/cuda/tiledHalo_kernel.cu
-    src/model/vent.cpp
+    src/model/vent.cu
     src/QGIS/GISInfo.cpp
     src/utils/cal2DBuffer.cpp
     src/utils/cal2DBufferIO.cpp

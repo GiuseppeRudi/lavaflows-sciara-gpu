@@ -74,8 +74,11 @@ void simulationInitialize(Sciara* sciara)
   unsigned int maximum_number_of_emissions = 0;
 
   // reset the AC step
+  
   sciara->simulation->step = 0;
-  sciara->simulation->elapsed_time = 0;
+  *(sciara->simulation->elapsed_time) = 0.0;  
+  *(sciara->simulation->total_emitted_lava) = 0.0; 
+
 
   // determine maximum number of steps
   for (unsigned int i = 0; i < sciara->simulation->emission_rate.size(); i++)
@@ -83,7 +86,6 @@ void simulationInitialize(Sciara* sciara)
       maximum_number_of_emissions = sciara->simulation->emission_rate[i].size();
   //maximum_steps_from_emissions = (int)(emission_time/Pclock*maximum_number_of_emissions);
   sciara->simulation->effusion_duration = sciara->simulation->emission_time * maximum_number_of_emissions;
-  sciara->simulation->total_emitted_lava = 0;
 
   // define the morphology border
   makeBorder(sciara);
@@ -132,6 +134,8 @@ void init(Sciara*& sciara)
   sciara->parameters = new Parameters;
   sciara->simulation = new Simulation;
 
+  CUDA_CHECK(cudaMallocManaged(&sciara->simulation->elapsed_time,sizeof(double)));
+  CUDA_CHECK(cudaMallocManaged(&sciara->simulation->total_emitted_lava,sizeof(double)));
 
 }
 

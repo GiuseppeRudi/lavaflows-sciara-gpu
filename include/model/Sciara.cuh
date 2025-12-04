@@ -2,7 +2,7 @@
 #define CA_H_
 
 #include "../../include/QGIS/GISInfo.h"
-#include "../../include/model/vent.h"
+#include "../../include/model/vent.cuh"
 #include <math.h>
 #include <stdlib.h>
 
@@ -74,13 +74,13 @@ typedef struct
 {
   int    step;
 	int    maximum_steps;	//... go for maximum_steps steps (0 for loop)
-	double elapsed_time; // elapsed time since simulation start [s]
+	double* elapsed_time; // elapsed time since simulation start [s]
 
-	unsigned int emission_time;
+	unsigned int  emission_time;
 	vector<TEmissionRate> emission_rate;
 	vector<TVent> vent;
 	double effusion_duration;
-  double total_emitted_lava;
+  double* total_emitted_lava;
 
 	double stopping_threshold;	// if negative, no pause control is applied
 	int    refreshing_step;	// graphic threads are started every repaint_step steps

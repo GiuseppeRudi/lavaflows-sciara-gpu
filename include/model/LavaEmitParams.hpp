@@ -1,6 +1,5 @@
 #pragma once
-#include <vector>
-#include "Sciara.cuh"
+#include "vent.cuh"   
 
 struct LavaEmitParams {
     int rows, cols;
@@ -13,8 +12,9 @@ struct LavaEmitParams {
     double *ST;
     double *ST_next;
 
-    double *total_emitted_lava;
-    double *elapsed_time;
+    double *total_emitted_lava;   
+    double *elapsed_time;         
 
-    std::vector<TVent> *vents;
+    TVent *vents;
+    int num_vents;
 };

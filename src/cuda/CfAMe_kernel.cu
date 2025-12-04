@@ -32,9 +32,7 @@ namespace cfame {
         __shared__ double ShTiled[TILE_Y_HALO][TILE_X_HALO];
         __shared__ double StTiled[TILE_Y_HALO][TILE_X_HALO];
 
-
-
-        __shared__ double f_shared[NUMBER_OF_OUTFLOWS][TILE_Y + 2*HALO][TILE_X + 2*HALO];
+        __shared__ double f_shared[NUMBER_OF_OUTFLOWS][TILE_Y_HALO][TILE_X_HALO];
 
         // boundary conditions
         bool inDomain = (i < r && j < c);
@@ -134,10 +132,16 @@ namespace cfame {
             
                 sz = SzTiled[ltr][ltc];
                 h[k] = ShTiled[ltr][ltc];
-                
+                eliminated[k] = false;
+
 
                 if (k < VON_NEUMANN_NEIGHBORS) z[k] = sz;
                 else z[k] = sz0 - (sz0 - sz) / sqrt(2.0);
+            }else {
+                z[k] = -1.0;
+                h[k] = -1.0;
+                eliminated[k] = true;
+                continue;
             }
 
             w[k] = p->Pc;
@@ -150,7 +154,7 @@ namespace cfame {
         eliminated[0] = false;
 
         for (int k = 1; k < MOORE_NEIGHBORS; k++) {
-            if (z[0] + h[0] > z[k] + h[k]) {
+            if (!eliminated[k] && z[0] + h[0] > z[k] + h[k]) {
                 H[k] = z[k] + h[k];
                 theta[k] = atan(((z[0] + h[0]) - (z[k] + h[k])) / w[k]);
                 eliminated[k] = false;
@@ -181,11 +185,16 @@ namespace cfame {
 
         } while (loop);
 
+
+
+
         for (int k = 1; k < MOORE_NEIGHBORS; ++k) {
             double fout = 0.0;
             if (!eliminated[k] && h[0] > hc * cos(theta[k])) {
                 fout = Pr[k] * (avg - H[k]);
             }
+
+
             // scrivi il flusso DAL centro verso direzione k-1
             f_shared[k-1][tr+HALO][tc+HALO] = fout;
         }
@@ -209,7 +218,6 @@ namespace cfame {
             int ni = i + mb->Xi[n];
             int nj = j + mb->Xj[n];
 
-            // fuori dal dominio globale? salta
             if (ni < 0 || nj < 0 || ni >= mb->rows || nj >= mb->cols)
                 continue;
 
@@ -230,6 +238,7 @@ namespace cfame {
         }
 
         if (h_next > 0.0) {
+
             t_next /= h_next;
             SET(mb->ST_next, mb->cols, i, j, t_next);
             SET(mb->Sh_next, mb->cols, i, j, h_next);

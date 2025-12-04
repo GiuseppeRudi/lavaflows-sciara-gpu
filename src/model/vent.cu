@@ -1,11 +1,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "../../include/model/vent.h"
+#include "../../include/model/vent.cuh"
 
-/*unsigned int emission_time;
-  vector<TEmissionRate> emission_rate;
-  vector<TVent> vent;*/
 
 char time_str[]     = "[TIME]",
      vent_str[]     = "[VENT_ID]",

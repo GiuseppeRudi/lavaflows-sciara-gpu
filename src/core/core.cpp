@@ -1,10 +1,8 @@
 #include <stdbool.h>
-#include "../../include/model/LavaEmitParams.hpp"
 #include "../../include/core/core.hpp"
 #include <vector>
 #include <cmath>
 #include "../../include/core/buffer.h"
-#include "../../include/model/vent.h"
 #include "../../include/model/TempSolidifParams.hpp"
 #include <iostream>
 using namespace std;
@@ -40,23 +38,23 @@ double reduceAdd(int r, int c, double *buffer)
 
 
 
-void emitLavaAllVents(const LavaEmitParams &p)
-{
-    for (auto &v : *p.vents) {       
-        int i = v.y();
-        int j = v.x();
+// void emitLavaAllVents(const LavaEmitParams &p)
+// {
+//     for (auto &v : *p.vents) {       
+//         int i = v.y();
+//         int j = v.x();
 
-        double th = v.thickness(*p.elapsed_time,   
-                              p.Pclock,
-                              p.emission_time,
-                              p.Pac);
+//         double th = v.thickness(*p.elapsed_time,   
+//                               p.Pclock,
+//                               p.emission_time,
+//                               p.Pac);
                               
-        SET(p.Sh_next, p.cols, i, j,
-            GET(p.Sh, p.cols, i, j) + th);
+//         SET(p.Sh_next, p.cols, i, j,
+//             GET(p.Sh, p.cols, i, j) + th);
 
-        SET(p.ST_next, p.cols, i, j, p.PTvent);
+//         SET(p.ST_next, p.cols, i, j, p.PTvent);
 
-        *p.total_emitted_lava += th;
-    }
-}
+//         *p.total_emitted_lava += th;
+//     }
+// }
 
