@@ -6,6 +6,7 @@
 #include "../../include/core/buffer.h"
 #include "../../include/core/constants.h"
 #include "../../include/cuda/kernel_config.cuh"
+#include "../../include/model/ConstantParams.hpp"
 #include <iostream>
 using namespace std;
 
@@ -19,8 +20,8 @@ namespace tiled {
         int tr = threadIdx.y;
 
         // rows and cols
-        int c = p->c;
-        int r = p->r;
+        int c = d_params_const.cols;
+        int r = d_params_const.rows;
 
 
         // central cell
@@ -58,9 +59,9 @@ namespace tiled {
 
         
         // in this case there is no need to create a tiled shared matrix 
-        T = GET(p->ST, p->c, i, j);
-        rr = pow(10, p->_a + p->_b * T);
-        hc = pow(10, p->_c + p->_d * T);
+        T = GET(p->ST, c, i, j);
+        rr = pow(10, d_params_const._a + d_params_const._b * T);
+        hc = pow(10, d_params_const._c + d_params_const._d * T);
 
         sz0 = SzTiled[tr][tc];
 
@@ -92,7 +93,7 @@ namespace tiled {
                 else z[k] = sz0 - (sz0 - sz) / sqrt(2.0);
             }
 
-            w[k] = p->Pc;
+            w[k] = d_params_const.Pc;
             Pr[k] = rr;
         }
 
@@ -147,8 +148,8 @@ namespace tiled {
         int tr = threadIdx.y;
 
         // rows and cols
-        int c = mb->cols;
-        int r = mb->rows;
+        int c = d_params_const.cols;
+        int r = d_params_const.rows;
 
         // central cell
         int i = blockIdx.y * TILE_Y + tr;
@@ -176,7 +177,7 @@ namespace tiled {
         double neigh_t;
 
         // there is not need to create a shared tiled matrix
-        double initial_h = GET(mb->Sh, mb->cols, i, j);
+        double initial_h = GET(mb->Sh, c, i, j);
 
 
         double initial_t = StTiled[tr][tc];
@@ -189,7 +190,7 @@ namespace tiled {
             int nj = j + mb->Xj[n];
 
             // check if the indexes are inside the global matrix
-            if (ni < 0 || nj < 0 || ni >= mb->rows || nj >= mb->cols) continue;
+            if (ni < 0 || nj < 0 || ni >= r || nj >= c) continue;
 
             int ltr = tr + mb->Xi[n]; // local rows 
             int ltc = tc + mb->Xj[n]; // local cols
@@ -198,8 +199,8 @@ namespace tiled {
 
 
             if(!neighborInTile){
-                neigh_t = GET(mb->ST, mb->cols, ni, nj);
-                inFlow  = BUF_GET(mb->Mf, mb->rows, mb->cols, inflowsIndices[n - 1], ni, nj);
+                neigh_t = GET(mb->ST, c, ni, nj);
+                inFlow  = BUF_GET(mb->Mf, r, c, inflowsIndices[n - 1], ni, nj);
             } 
             else {
                 neigh_t = StTiled[ltr][ltc];
@@ -214,11 +215,9 @@ namespace tiled {
 
         if (h_next > 0) {
             t_next /= h_next;
-            SET(mb->ST_next, mb->cols, i, j, t_next);
-            SET(mb->Sh_next, mb->cols, i, j, h_next);
+            SET(mb->ST_next, c, i, j, t_next);
+            SET(mb->Sh_next, c, i, j, h_next);
         }
-
     }
-
 }
 
