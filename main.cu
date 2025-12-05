@@ -19,6 +19,8 @@
 #include "include/core/buffer.h"
 #include "include/utils/util.hpp"
 #include "include/core/core.hpp"
+
+#include "include/model/ConstantParams.hpp"
 #include "include/model/LavaEmitParams.hpp"
 #include "include/model/MassBalanceParams.hpp"
 #include "include/model/outFlowsParams.hpp"
@@ -29,10 +31,51 @@ using namespace std;
 #include "include/core/sciara_fv2.hpp"
 
 
+__global__ void fused_copy_kernel(
+    double* __restrict__ Sh_dst,  const double* __restrict__ Sh_src,
+    double* __restrict__ ST_dst,  const double* __restrict__ ST_src,
+    double* __restrict__ Sz_dst,  const double* __restrict__ Sz_src,
+    int totalElements)
+{
+    // Grid-stride loop per massimo utilizzo GPU
+    int idx = blockIdx.x * blockDim.x + threadIdx.x;
+    int stride = blockDim.x * gridDim.x;
+    
+    // Numero di coppie double2
+    int vec2Count = totalElements / 2;
+    
+    // Cast a double2 (assumendo allineamento valido da cudaMallocManaged)
+    double2* Sh_dst_vec = reinterpret_cast<double2*>(Sh_dst);
+    const double2* Sh_src_vec = reinterpret_cast<const double2*>(Sh_src);
+    double2* ST_dst_vec = reinterpret_cast<double2*>(ST_dst);
+    const double2* ST_src_vec = reinterpret_cast<const double2*>(ST_src);
+    double2* Sz_dst_vec = reinterpret_cast<double2*>(Sz_dst);
+    const double2* Sz_src_vec = reinterpret_cast<const double2*>(Sz_src);
+    
+    // Copia vettoriale con grid-stride loop
+    for (int i = idx; i < vec2Count; i += stride) {
+        if (Sh_dst) Sh_dst_vec[i] = Sh_src_vec[i];
+        if (ST_dst) ST_dst_vec[i] = ST_src_vec[i];
+        if (Sz_dst) Sz_dst_vec[i] = Sz_src_vec[i];
+    }
+    
+    // Gestisci ultimo elemento dispari (se totalElements è dispari)
+    if (totalElements & 1) {  // Bitwise più veloce di %
+        int lastIdx = totalElements - 1;
+        if (idx == 0) {
+            if (Sh_dst) Sh_dst[lastIdx] = Sh_src[lastIdx];
+            if (ST_dst) ST_dst[lastIdx] = ST_src[lastIdx];
+            if (Sz_dst) Sz_dst[lastIdx] = Sz_src[lastIdx];
+        }
+    }
+}
+
+
 int main(int argc, char** argv)
 {
 
     KernelMode mode = KernelMode::GLOBAL;
+    cudaSetDevice(1);
 
     Sciara* sciara ;
     init(sciara);
@@ -40,7 +83,6 @@ int main(int argc, char** argv)
     // cuda kernel 
     dim3 blockSize(BLOCK_DIM_X, BLOCK_DIM_Y);
     dim3 gridSize(GRID_SIZE_X, GRID_SIZE_Y);
-
     dim3 blockSizeCfame(BLOCK_DIM_X+2, BLOCK_DIM_Y+2);
 
     // ARGS
@@ -65,12 +107,6 @@ int main(int argc, char** argv)
 
     LavaEmitParams *lp;
     cudaMallocManaged(&lp, sizeof(LavaEmitParams));
-    lp->rows          = sciara->domain->rows;
-    lp->cols          = sciara->domain->cols;
-    lp->Pclock        = sciara->parameters->Pclock;
-    lp->emission_time = sciara->simulation->emission_time;
-    lp->Pac           = sciara->parameters->Pac;
-    lp->PTvent        = sciara->parameters->PTvent;
     lp->Sh            = sciara->substates->Sh;
     lp->Sh_next       = sciara->substates->Sh_next;
     lp->ST            = sciara->substates->ST;
@@ -86,40 +122,25 @@ int main(int argc, char** argv)
 
     if (mode == KernelMode::CFAME) {
         CUDA_CHECK(cudaMallocManaged(&ob, sizeof(OutflowsBalanceParams)));
-        ob -> r = sciara->domain->rows;
-        ob -> c = sciara->domain->cols;
         ob -> Xi = sciara->X->Xi;
         ob -> Xj = sciara->X->Xj;
         ob -> Sz = sciara->substates->Sz;
         ob -> Sh = sciara->substates->Sh;
         ob -> ST = sciara->substates->ST;
         ob -> Mf = sciara->substates->Mf;
-        ob -> Pc = sciara->parameters->Pc;
-        ob -> _a = sciara->parameters->a;
-        ob -> _b = sciara->parameters->b;
-        ob -> _c = sciara->parameters->c;
-        ob -> _d = sciara->parameters->d;
         ob -> Sh_next = sciara->substates->Sh_next;
         ob -> ST_next = sciara->substates->ST_next;
     } else {
         CUDA_CHECK(cudaMallocManaged(&o, sizeof(outFlowsParams)));
-        o -> r = sciara->domain->rows;
-        o -> c = sciara->domain->cols;
         o -> Xi = sciara->X->Xi;
         o -> Xj = sciara->X->Xj;
         o -> Sz = sciara->substates->Sz;
         o -> Sh = sciara->substates->Sh;
         o -> ST = sciara->substates->ST;
         o -> Mf = sciara->substates->Mf;
-        o -> Pc = sciara->parameters->Pc;
-        o -> _a = sciara->parameters->a;
-        o -> _b = sciara->parameters->b;
-        o -> _c = sciara->parameters->c;
-        o -> _d = sciara->parameters->d;
+
 
         cudaMallocManaged(&mb, sizeof(MassBalanceParams));
-        mb->rows = sciara->domain->rows;
-        mb->cols = sciara->domain->cols;
         mb->Xi = sciara->X->Xi;
         mb->Xj = sciara->X->Xj;
         mb->Sh = sciara->substates->Sh;
@@ -131,16 +152,6 @@ int main(int argc, char** argv)
 
     TempSolidifParams* ts;
     cudaMallocManaged(&ts, sizeof(TempSolidifParams));
-    ts->rows    = sciara->domain->rows;
-    ts->cols    = sciara->domain->cols;
-    ts->Pepsilon= sciara->parameters->Pepsilon;
-    ts->Psigma  = sciara->parameters->Psigma;
-    ts->Pclock  = sciara->parameters->Pclock;
-    ts->Pcool   = sciara->parameters->Pcool;
-    ts->Prho    = sciara->parameters->Prho;
-    ts->Pcv     = sciara->parameters->Pcv;
-    ts->Pac     = sciara->parameters->Pac;
-    ts->PTsol   = sciara->parameters->PTsol;
     ts->Sz      = sciara->substates->Sz;
     ts->Sz_next = sciara->substates->Sz_next;
     ts->Sh      = sciara->substates->Sh;
@@ -154,12 +165,41 @@ int main(int argc, char** argv)
     util::Timer timer;
 
     size_t nbytes = sciara->domain->rows * sciara->domain->cols * sizeof(double);
-    int dev = 0; // il device id
+    int dev = 1; 
 
-    cudaStream_t stream1, stream2, stream3;
-    cudaStreamCreate(&stream1);
-    cudaStreamCreate(&stream2);
-    cudaStreamCreate(&stream3);
+    // Setup per kernel copy fusion
+    int totalElements = sciara->domain->rows * sciara->domain->cols;
+    dim3 copyBlock(256);
+    dim3 copyGrid((totalElements + copyBlock.x - 1) / copyBlock.x);
+    
+    // Crea 4 stream per massimo overlapping
+    cudaStream_t stream[4];
+    for(int i = 0; i < 4; i++) cudaStreamCreate(&stream[i]);
+    
+
+    
+    // Host
+    ConstantParams h_params;
+    h_params.rows = sciara->domain->rows;
+    h_params.cols = sciara->domain->cols;
+    h_params.Pclock = sciara->parameters->Pclock;
+    h_params.emission_time = sciara->simulation->emission_time;
+    h_params.PTvent = sciara->parameters->PTvent;
+    h_params.Pc = sciara->parameters->Pc;
+    h_params._a = sciara->parameters->a;
+    h_params._b = sciara->parameters->b;
+    h_params._c = sciara->parameters->c;
+    h_params._d = sciara->parameters->d;
+    h_params.Pepsilon = sciara->parameters->Pepsilon;
+    h_params.Psigma = sciara->parameters->Psigma;
+    h_params.Pcool = sciara->parameters->Pcool;
+    h_params.Prho = sciara->parameters->Prho;
+    h_params.Pcv = sciara->parameters->Pcv;
+    h_params.PTsol = sciara->parameters->PTsol;
+    h_params.Pac = sciara->parameters->Pac;
+
+
+    cudaMemcpyToSymbol(d_params_const, &h_params, sizeof(ConstantParams));
 
     cudaMemPrefetchAsync(sciara->substates->Sh,    nbytes, dev, 0);
     cudaMemPrefetchAsync(sciara->substates->Sh_next, nbytes, dev, 0);
@@ -169,23 +209,30 @@ int main(int argc, char** argv)
     cudaMemPrefetchAsync(sciara->substates->Sz_next, nbytes, dev, 0);
     cudaDeviceSynchronize();
 
+   
     while ((max_steps > 0 && sciara->simulation->step < max_steps) || (*sciara->simulation->elapsed_time <= sciara->simulation->effusion_duration) || (total_current_lava == -1 || total_current_lava > thickness_threshold)) {
         *sciara->simulation->elapsed_time += sciara->parameters->Pclock;
         sciara->simulation->step++;
-        if (sciara->simulation->step % 1000 == 0) {
-            std::cout << "=== Simulation Step " << sciara->simulation->step << " ===\n";
-            printf("Elapsed time [s]: %lf\n", static_cast<double>(timer.getTimeMilliseconds()) / 1000.0);
-        }
+        // if (sciara->simulation->step % 1000 == 0) {
+        //     std::cout << "=== Simulation Step " << sciara->simulation->step << " ===\n";
+        //     printf("Elapsed time [s]: %lf\n", static_cast<double>(timer.getTimeMilliseconds()) / 1000.0);
+        // }
 
 
-        emitLava_kernel<<<1, 1>>>(lp);
+        emitLava_kernel<<<1, 1, 0, stream[0]>>>(lp);
 
-        cudaMemcpyAsync(sciara->substates->Sh, sciara->substates->Sh_next, 
-                        nbytes, cudaMemcpyDeviceToDevice, stream1);
-        cudaMemcpyAsync(sciara->substates->ST, sciara->substates->ST_next, 
-                        nbytes, cudaMemcpyDeviceToDevice, stream2);
-        cudaStreamSynchronize(stream1);
-        cudaStreamSynchronize(stream2);
+        cudaStreamSynchronize(stream[0]);
+
+
+        fused_copy_kernel<<<copyGrid, copyBlock, 0, stream[1]>>>(
+            sciara->substates->Sh, sciara->substates->Sh_next,
+            sciara->substates->ST, sciara->substates->ST_next,
+            nullptr, nullptr,
+            totalElements
+        );
+
+        cudaStreamSynchronize(stream[1]);
+
        
         switch (mode) {
             case KernelMode::GLOBAL: global::compute_outflows<<<gridSize, blockSize>>>(o); break;
@@ -204,12 +251,15 @@ int main(int argc, char** argv)
         }
 
 
-        cudaMemcpyAsync(sciara->substates->Sh, sciara->substates->Sh_next, 
-                nbytes, cudaMemcpyDeviceToDevice, stream1);
-        cudaMemcpyAsync(sciara->substates->ST, sciara->substates->ST_next, 
-                        nbytes, cudaMemcpyDeviceToDevice, stream2);
-        cudaStreamSynchronize(stream1);
-        cudaStreamSynchronize(stream2);
+        // Copy solo dopo che mass_balance ha scritto i risultati
+        fused_copy_kernel<<<copyGrid, copyBlock, 0, stream[2]>>>(
+            sciara->substates->Sh, sciara->substates->Sh_next,
+            sciara->substates->ST, sciara->substates->ST_next,
+            nullptr, nullptr,
+            totalElements
+        );
+
+       cudaStreamSynchronize(stream[2]);
 
         switch (mode) {
             case KernelMode::GLOBAL: global::computeNewTemperatureAndSolidification<<<gridSize,blockSize>>>(ts); break;
@@ -219,30 +269,35 @@ int main(int argc, char** argv)
             case KernelMode::CFAME: cfame::computeNewTemperatureAndSolidification<<<gridSize,blockSize>>>(ts); break;
         }
 
-        cudaMemcpyAsync(sciara->substates->Sz, sciara->substates->Sz_next, 
-                        nbytes, cudaMemcpyDeviceToDevice, stream1);
-        cudaMemcpyAsync(sciara->substates->Sh, sciara->substates->Sh_next, 
-                        nbytes, cudaMemcpyDeviceToDevice, stream2);
-        cudaMemcpyAsync(sciara->substates->ST, sciara->substates->ST_next, 
-                        nbytes, cudaMemcpyDeviceToDevice, stream3);
-        cudaStreamSynchronize(stream1);
-        cudaStreamSynchronize(stream2);
-        cudaStreamSynchronize(stream3);
+         // Copy finale di tutti e 3 i buffer con UN SOLO kernel
+        fused_copy_kernel<<<copyGrid, copyBlock, 0, stream[3]>>>(
+            sciara->substates->Sz, sciara->substates->Sz_next,
+            sciara->substates->Sh, sciara->substates->Sh_next,
+            sciara->substates->ST, sciara->substates->ST_next,
+            totalElements
+        );
+
+        cudaStreamSynchronize(stream[3]);
 
         // Global reduction
         if (sciara->simulation->step % reduceInterval == 0)
             total_current_lava = reduceOnGPU(sciara->substates->Sh, sciara->domain->rows, sciara->domain->cols);
             // total_current_lava = reduceAdd(
 
-        if (sciara->simulation->step % 1000 == 0) {
-            printf("Emitted lava [m]: %lf\n", *(sciara->simulation->total_emitted_lava));
-            printf("Current lava [m]: %lf\n", total_current_lava);
-        }
+        // if (sciara->simulation->step % 1000 == 0) {
+        //     printf("Emitted lava [m]: %lf\n", *(sciara->simulation->total_emitted_lava));
+        //     printf("Current lava [m]: %lf\n", total_current_lava);
+        // }
 
     }
 
-    printf("Saving output to %s...\n", argv[OUTPUT_PATH_ID]);
-    saveConfiguration(argv[OUTPUT_PATH_ID], sciara);
+    cudaDeviceSynchronize();
+
+
+    printf("Elapsed time [s]: %lf\n", static_cast<double>(timer.getTimeMilliseconds()) / 1000.0);
+
+    // printf("Saving output to %s...\n", argv[OUTPUT_PATH_ID]);
+    // saveConfiguration(argv[OUTPUT_PATH_ID], sciara);
 
     // printf("Releasing memory...\n");
     // finalize(sciara);

@@ -7,6 +7,8 @@
 #include "../../include/core/buffer.h"
 #include "../../include/model/MassBalanceParams.hpp"
 #include "../../include/model/TempSolidifParams.hpp"
+#include "../../include/model/ConstantParams.hpp"
+
 #include "../../include/core/buffer.h"
 #include "../../include/core/constants.h"
 #include <iostream>
@@ -22,11 +24,11 @@ namespace global {
         int j = blockIdx.x * blockDim.x + threadIdx.x;
 
         // rows and cols
-        int c = p->c;
-        int r = p->r;
+        int c = d_params_const.cols;
+        int r = d_params_const.rows;
 
         // boundary conditions
-        if(i < p->r && j < p->c) {
+        if(i < r && j < c) {
             bool eliminated[MOORE_NEIGHBORS];
             double z[MOORE_NEIGHBORS];
             double h[MOORE_NEIGHBORS];
@@ -39,13 +41,13 @@ namespace global {
             int counter;
             double sz0, sz, T, avg, rr, hc;
 
-            if (GET(p->Sh, p->c, i, j) <= 0) return;
+            if (GET(p->Sh, c, i, j) <= 0) return;
             
             // printf("  computeOutflows: h0=%f\n", GET(p->Sh, p->c, i, j));
 
-            T = GET(p->ST, p->c, i, j);
-            rr = pow(10, p->_a + p->_b * T);
-            hc = pow(10, p->_c + p->_d * T);
+            T = GET(p->ST, c, i, j);
+            rr = pow(10, d_params_const._a + d_params_const._b * T);
+            hc = pow(10, d_params_const._c + d_params_const._d * T);
 
             // printf("computeOutflows: Cell (%d,%d) T=%f rr=%f hc=%f sz0=%f\n", i, j, T, rr, hc, sz0);
 
@@ -62,7 +64,7 @@ namespace global {
                     else z[k] = sz0 - (sz0 - sz) / sqrt(2.0);
                 } 
 
-                w[k] = p->Pc;
+                w[k] = d_params_const.Pc;
                 Pr[k] = rr;
             }
 
@@ -119,7 +121,10 @@ namespace global {
         int  i = blockIdx.y * blockDim.y + threadIdx.y;
         int j = blockIdx.x * blockDim.x + threadIdx.x;
 
-        if (i >= mb->rows || j >= mb->cols) {
+        int c = d_params_const.cols;
+        int r = d_params_const.rows;
+
+        if (i >= r || j >= c) {
             return;
         }
 
@@ -128,8 +133,8 @@ namespace global {
         double outFlow;
         double neigh_t;
 
-        double initial_h = GET(mb->Sh, mb->cols, i, j);
-        double initial_t = GET(mb->ST, mb->cols, i, j);
+        double initial_h = GET(mb->Sh, c, i, j);
+        double initial_t = GET(mb->ST, c, i, j);
         double h_next = initial_h;
         double t_next = initial_h * initial_t;
 
@@ -141,14 +146,14 @@ namespace global {
             int ni = i + mb->Xi[n];
             int nj = j + mb->Xj[n];
 
-            if (ni < 0 || nj < 0 || ni >= mb->rows || nj >= mb->cols) {
+            if (ni < 0 || nj < 0 || ni >= r || nj >= c) {
                 continue;
             }
 
-            neigh_t = GET(mb->ST, mb->cols, ni, nj);
+            neigh_t = GET(mb->ST, c, ni, nj);
 
-            inFlow  = BUF_GET(mb->Mf, mb->rows, mb->cols, inflowsIndices[n - 1], ni, nj);
-            outFlow = BUF_GET(mb->Mf, mb->rows, mb->cols, n - 1, i, j);
+            inFlow  = BUF_GET(mb->Mf, r, c, inflowsIndices[n - 1], ni, nj);
+            outFlow = BUF_GET(mb->Mf, r, c, n - 1, i, j);
 
             // if ((i == 114 && j == 71) || (i == 114 && j == 77)) {
             //     printf("  n=%d -> ni=%d nj=%d inFlow=%f outFlow=%f neigh_t=%f\n", n, ni, nj, inFlow, outFlow, neigh_t);

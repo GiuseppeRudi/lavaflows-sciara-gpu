@@ -2,12 +2,18 @@
 #include "../../include/model/LavaEmitParams.hpp"
 #include "../../include/core/buffer.h"
 #include "../../include/model/vent.cuh"
+#include "../../include/model/ConstantParams.hpp"
+#include "../../main.cu"
+
 #include <iostream>
 using namespace std;
 
 __global__
 void emitLava_kernel(LavaEmitParams *p)
 {
+
+    int c  = d_params_const.cols;
+
     // Solo il thread 0 lavora
     if (blockIdx.x * blockDim.x + threadIdx.x != 0) return;
     
@@ -18,13 +24,13 @@ void emitLava_kernel(LavaEmitParams *p)
         int i = v.y();
         int j = v.x();
 
-        double old_h = GET(p->Sh, p->cols, i, j);
-        double th = v.thickness(*p->elapsed_time, p->Pclock, 
-                                (unsigned int)p->emission_time, p->Pac);
+        double old_h = GET(p->Sh, c, i, j);
+        double th = v.thickness(*p->elapsed_time, d_params_const.Pclock, 
+                                (unsigned int)d_params_const.emission_time, d_params_const.Pac);
         double new_h = old_h + th;
 
-        SET(p->Sh_next, p->cols, i, j, new_h);
-        SET(p->ST_next, p->cols, i, j, p->PTvent);
+        SET(p->Sh_next, c, i, j, new_h);
+        SET(p->ST_next, c, i, j, d_params_const.PTvent);
 
         // Non serve atomicAdd perché c'è un solo thread
         *p->total_emitted_lava += th;
