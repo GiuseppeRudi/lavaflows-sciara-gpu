@@ -10,6 +10,7 @@
 #include "include/cuda/CfAMe_kernel.cuh"
 #include "include/cuda/CfAMo_kernel.cuh"
 #include "include/cuda/emitLava_kernel.cuh"
+#include "include/cuda/reduce_kernel.cuh"
 
 #include "include/core/kernelMode.h"
 #include "include/model/Sciara.cuh"
@@ -130,6 +131,15 @@ int main(int argc, char** argv)
     util::Timer timer;
 
     size_t nbytes = sciara->domain->rows * sciara->domain->cols * sizeof(double);
+    int dev = 0; // il device id
+
+    cudaMemPrefetchAsync(sciara->substates->Sh,    nbytes, dev, 0);
+    cudaMemPrefetchAsync(sciara->substates->Sh_next, nbytes, dev, 0);
+    cudaMemPrefetchAsync(sciara->substates->ST,    nbytes, dev, 0);
+    cudaMemPrefetchAsync(sciara->substates->ST_next, nbytes, dev, 0);
+    cudaMemPrefetchAsync(sciara->substates->Sz,    nbytes, dev, 0);
+    cudaMemPrefetchAsync(sciara->substates->Sz_next, nbytes, dev, 0);
+    cudaDeviceSynchronize();
 
     while ((max_steps > 0 && sciara->simulation->step < max_steps) || (*sciara->simulation->elapsed_time <= sciara->simulation->effusion_duration) || (total_current_lava == -1 || total_current_lava > thickness_threshold)) {
         *sciara->simulation->elapsed_time += sciara->parameters->Pclock;
@@ -178,11 +188,11 @@ int main(int argc, char** argv)
         CUDA_CHECK(cudaMemcpy(sciara->substates->Sh, sciara->substates->Sh_next, nbytes, cudaMemcpyDeviceToDevice));
         CUDA_CHECK(cudaMemcpy(sciara->substates->ST, sciara->substates->ST_next, nbytes, cudaMemcpyDeviceToDevice));
 
-        CUDA_CHECK(cudaDeviceSynchronize());
 
         // Global reduction
         if (sciara->simulation->step % reduceInterval == 0)
-            total_current_lava = reduceAdd(sciara->domain->rows, sciara->domain->cols, sciara->substates->Sh);
+            total_current_lava = reduceOnGPU(sciara->substates->Sh, sciara->domain->rows, sciara->domain->cols);
+            // total_current_lava = reduceAdd(
 
         if (sciara->simulation->step % 1000 == 0) {
             printf("Emitted lava [m]: %lf\n", *(sciara->simulation->total_emitted_lava));

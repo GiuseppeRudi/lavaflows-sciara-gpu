@@ -18,6 +18,7 @@ add_executable(sciara_cuda
     src/cuda/tiled_kernel.cu
     src/cuda/emitLava_kernel.cu
     src/cuda/tiledHalo_kernel.cu
+    src/cuda/reduce_kernel.cu
     src/model/vent.cu
     src/QGIS/GISInfo.cpp
     src/utils/cal2DBuffer.cpp
