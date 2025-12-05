@@ -48,7 +48,6 @@ namespace cfame {
             double theta[MOORE_NEIGHBORS];
             double w[MOORE_NEIGHBORS];
             double Pr[MOORE_NEIGHBORS];
-            double f[MOORE_NEIGHBORS];
             bool loop;
             int counter;
             double sz0, sz, T, avg, rr, hc;

@@ -19,6 +19,7 @@ add_executable(sciara_cuda
     src/cuda/emitLava_kernel.cu
     src/cuda/tiledHalo_kernel.cu
     src/cuda/reduce_kernel.cu
+    src/cuda/constant_params.cu
     src/cuda/tempSolidi_kernel.cu
     src/model/vent.cu
     src/QGIS/GISInfo.cpp

@@ -16,4 +16,5 @@ struct ConstantParams {
     double PTsol;
 };
 
-__constant__ ConstantParams d_params_const;
+
+extern __constant__ ConstantParams d_params_const;

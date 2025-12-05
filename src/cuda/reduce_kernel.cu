@@ -1,3 +1,4 @@
+#include "../../include/cuda/reduce_kernel.cuh"
 #include <thrust/reduce.h>
 #include <thrust/device_ptr.h>
 

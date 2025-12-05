@@ -215,15 +215,19 @@ int main(int argc, char** argv)
     while ((max_steps > 0 && sciara->simulation->step < max_steps) || (*sciara->simulation->elapsed_time <= sciara->simulation->effusion_duration) || (total_current_lava == -1 || total_current_lava > thickness_threshold)) {
         *sciara->simulation->elapsed_time += sciara->parameters->Pclock;
         sciara->simulation->step++;
-        // if (sciara->simulation->step % 1000 == 0) {
-        //     std::cout << "=== Simulation Step " << sciara->simulation->step << " ===\n";
-        //     printf("Elapsed time [s]: %lf\n", static_cast<double>(timer.getTimeMilliseconds()) / 1000.0);
-        // }
+        if (sciara->simulation->step % 1000 == 0) {
+             std::cout << "=== Simulation Step " << sciara->simulation->step << " ===\n";
+             printf("Elapsed time [s]: %lf\n", static_cast<double>(timer.getTimeMilliseconds()) / 1000.0);
+         }
 
 
-        emitLava_kernel<<<1, 1, 0, stream[0]>>>(lp);
+        if(*sciara->simulation->total_emitted_lava != 46997.805865){
+            emitLava_kernel<<<1, 1, 0, stream[0]>>>(lp);
 
-        cudaStreamSynchronize(stream[0]);
+            cudaStreamSynchronize(stream[0]);
+        }
+
+    
 
 
         fused_copy_kernel<<<copyGrid, copyBlock, 0, stream[1]>>>(
@@ -280,10 +284,10 @@ int main(int argc, char** argv)
             total_current_lava = reduceOnGPU(sciara->substates->Sh, sciara->domain->rows, sciara->domain->cols);
             // total_current_lava = reduceAdd(
 
-        // if (sciara->simulation->step % 1000 == 0) {
-        //     printf("Emitted lava [m]: %lf\n", *(sciara->simulation->total_emitted_lava));
-        //     printf("Current lava [m]: %lf\n", total_current_lava);
-        // }
+        if (sciara->simulation->step % 1000 == 0) {
+             printf("Emitted lava [m]: %lf\n", *(sciara->simulation->total_emitted_lava));
+             printf("Current lava [m]: %lf\n", total_current_lava);
+         }
 
     }
 

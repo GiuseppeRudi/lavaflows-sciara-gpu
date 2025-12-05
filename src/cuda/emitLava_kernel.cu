@@ -13,8 +13,7 @@ void emitLava_kernel(LavaEmitParams *p)
 
     int c  = d_params_const.cols;
 
-    // Solo il thread 0 lavora
-    if (blockIdx.x * blockDim.x + threadIdx.x != 0) return;
+    
     
     // Loop su tutti i vents
     for (int idx = 0; idx < p->num_vents; idx++) {
