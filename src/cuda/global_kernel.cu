@@ -49,17 +49,18 @@ namespace global {
 
             // printf("computeOutflows: Cell (%d,%d) T=%f rr=%f hc=%f sz0=%f\n", i, j, T, rr, hc, sz0);
 
+            sz0 = GET(p->Sz, c, i, j);
+
             for (int k = 0; k < MOORE_NEIGHBORS; k++) {
                 int ni = (int)i + p->Xi[k];
                 int nj = (int)j + p->Xj[k];
                 if (ni >= 0 && ni < (int)r && nj >= 0 && nj < (int)c) {
-                    sz0 = GET(p->Sz, c, i, j);
                     sz = GET(p->Sz, c, ni, nj);
                     h[k] = GET(p->Sh, c, ni, nj);
 
                     if (k < VON_NEUMANN_NEIGHBORS) z[k] = sz;
                     else z[k] = sz0 - (sz0 - sz) / sqrt(2.0);
-                }
+                } 
 
                 w[k] = p->Pc;
                 Pr[k] = rr;

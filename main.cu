@@ -41,6 +41,8 @@ int main(int argc, char** argv)
     dim3 blockSize(BLOCK_DIM_X, BLOCK_DIM_Y);
     dim3 gridSize(GRID_SIZE_X, GRID_SIZE_Y);
 
+    dim3 blockSizeCfame(BLOCK_DIM_X+2, BLOCK_DIM_Y+2);
+
     // ARGS
     int max_steps = atoi(argv[MAX_STEPS_ID]);
     int reduceInterval = atoi(argv[REDUCE_INTERVL_ID]);
@@ -79,32 +81,53 @@ int main(int argc, char** argv)
     lp->num_vents = num_vents;
 
     outFlowsParams *o;
-    CUDA_CHECK(cudaMallocManaged(&o, sizeof(outFlowsParams)));
-    o -> r = sciara->domain->rows;
-    o -> c = sciara->domain->cols;
-    o -> Xi = sciara->X->Xi;
-    o -> Xj = sciara->X->Xj;
-    o -> Sz = sciara->substates->Sz;
-    o -> Sh = sciara->substates->Sh;
-    o -> ST = sciara->substates->ST;
-    o -> Mf = sciara->substates->Mf;
-    o -> Pc = sciara->parameters->Pc;
-    o -> _a = sciara->parameters->a;
-    o -> _b = sciara->parameters->b;
-    o -> _c = sciara->parameters->c;
-    o -> _d = sciara->parameters->d;
-
     MassBalanceParams* mb;
-    cudaMallocManaged(&mb, sizeof(MassBalanceParams));
-    mb->rows = sciara->domain->rows;
-    mb->cols = sciara->domain->cols;
-    mb->Xi = sciara->X->Xi;
-    mb->Xj = sciara->X->Xj;
-    mb->Sh = sciara->substates->Sh;
-    mb->Sh_next = sciara->substates->Sh_next;
-    mb->ST = sciara->substates->ST;
-    mb->ST_next = sciara->substates->ST_next;
-    mb->Mf = sciara->substates->Mf;
+    OutflowsBalanceParams *ob;
+
+    if (mode == KernelMode::CFAME) {
+        CUDA_CHECK(cudaMallocManaged(&ob, sizeof(OutflowsBalanceParams)));
+        ob -> r = sciara->domain->rows;
+        ob -> c = sciara->domain->cols;
+        ob -> Xi = sciara->X->Xi;
+        ob -> Xj = sciara->X->Xj;
+        ob -> Sz = sciara->substates->Sz;
+        ob -> Sh = sciara->substates->Sh;
+        ob -> ST = sciara->substates->ST;
+        ob -> Mf = sciara->substates->Mf;
+        ob -> Pc = sciara->parameters->Pc;
+        ob -> _a = sciara->parameters->a;
+        ob -> _b = sciara->parameters->b;
+        ob -> _c = sciara->parameters->c;
+        ob -> _d = sciara->parameters->d;
+        ob -> Sh_next = sciara->substates->Sh_next;
+        ob -> ST_next = sciara->substates->ST_next;
+    } else {
+        CUDA_CHECK(cudaMallocManaged(&o, sizeof(outFlowsParams)));
+        o -> r = sciara->domain->rows;
+        o -> c = sciara->domain->cols;
+        o -> Xi = sciara->X->Xi;
+        o -> Xj = sciara->X->Xj;
+        o -> Sz = sciara->substates->Sz;
+        o -> Sh = sciara->substates->Sh;
+        o -> ST = sciara->substates->ST;
+        o -> Mf = sciara->substates->Mf;
+        o -> Pc = sciara->parameters->Pc;
+        o -> _a = sciara->parameters->a;
+        o -> _b = sciara->parameters->b;
+        o -> _c = sciara->parameters->c;
+        o -> _d = sciara->parameters->d;
+
+        cudaMallocManaged(&mb, sizeof(MassBalanceParams));
+        mb->rows = sciara->domain->rows;
+        mb->cols = sciara->domain->cols;
+        mb->Xi = sciara->X->Xi;
+        mb->Xj = sciara->X->Xj;
+        mb->Sh = sciara->substates->Sh;
+        mb->Sh_next = sciara->substates->Sh_next;
+        mb->ST = sciara->substates->ST;
+        mb->ST_next = sciara->substates->ST_next;
+        mb->Mf = sciara->substates->Mf;
+    }
 
     TempSolidifParams* ts;
     cudaMallocManaged(&ts, sizeof(TempSolidifParams));
@@ -133,6 +156,11 @@ int main(int argc, char** argv)
     size_t nbytes = sciara->domain->rows * sciara->domain->cols * sizeof(double);
     int dev = 0; // il device id
 
+    cudaStream_t stream1, stream2, stream3;
+    cudaStreamCreate(&stream1);
+    cudaStreamCreate(&stream2);
+    cudaStreamCreate(&stream3);
+
     cudaMemPrefetchAsync(sciara->substates->Sh,    nbytes, dev, 0);
     cudaMemPrefetchAsync(sciara->substates->Sh_next, nbytes, dev, 0);
     cudaMemPrefetchAsync(sciara->substates->ST,    nbytes, dev, 0);
@@ -152,10 +180,13 @@ int main(int argc, char** argv)
 
         emitLava_kernel<<<1, 1>>>(lp);
 
-        
-        CUDA_CHECK(cudaMemcpy(sciara->substates->Sh, sciara->substates->Sh_next, nbytes, cudaMemcpyDeviceToDevice));
-        CUDA_CHECK(cudaMemcpy(sciara->substates->ST, sciara->substates->ST_next, nbytes, cudaMemcpyDeviceToDevice));
-
+        cudaMemcpyAsync(sciara->substates->Sh, sciara->substates->Sh_next, 
+                        nbytes, cudaMemcpyDeviceToDevice, stream1);
+        cudaMemcpyAsync(sciara->substates->ST, sciara->substates->ST_next, 
+                        nbytes, cudaMemcpyDeviceToDevice, stream2);
+        cudaStreamSynchronize(stream1);
+        cudaStreamSynchronize(stream2);
+       
         switch (mode) {
             case KernelMode::GLOBAL: global::compute_outflows<<<gridSize, blockSize>>>(o); break;
             case KernelMode::TILED: tiled::compute_outflows<<<gridSize, blockSize>>>(o); break;
@@ -169,12 +200,16 @@ int main(int argc, char** argv)
             case KernelMode::TILED: tiled::mass_balance<<<gridSize, blockSize>>>(mb); break;
             case KernelMode::TILED_HALO: tiledHalo::mass_balance<<<gridSize, blockSize>>>(mb); break;
             case KernelMode::CFAMO: cfamo::mass_balance<<<gridSize, blockSize>>>(mb); break;
-            case KernelMode::CFAME: cfame::outFlows_balance<<<gridSize, blockSize>>>(o,mb); break;
+            case KernelMode::CFAME: cfame::outFlows_balance<<<gridSize, blockSizeCfame>>>(ob); break;
         }
 
-        CUDA_CHECK(cudaMemcpy(sciara->substates->Sh, sciara->substates->Sh_next, nbytes, cudaMemcpyDeviceToDevice));
-        CUDA_CHECK(cudaMemcpy(sciara->substates->ST, sciara->substates->ST_next, nbytes, cudaMemcpyDeviceToDevice));
 
+        cudaMemcpyAsync(sciara->substates->Sh, sciara->substates->Sh_next, 
+                nbytes, cudaMemcpyDeviceToDevice, stream1);
+        cudaMemcpyAsync(sciara->substates->ST, sciara->substates->ST_next, 
+                        nbytes, cudaMemcpyDeviceToDevice, stream2);
+        cudaStreamSynchronize(stream1);
+        cudaStreamSynchronize(stream2);
 
         switch (mode) {
             case KernelMode::GLOBAL: global::computeNewTemperatureAndSolidification<<<gridSize,blockSize>>>(ts); break;
@@ -184,10 +219,15 @@ int main(int argc, char** argv)
             case KernelMode::CFAME: cfame::computeNewTemperatureAndSolidification<<<gridSize,blockSize>>>(ts); break;
         }
 
-        CUDA_CHECK(cudaMemcpy(sciara->substates->Sz, sciara->substates->Sz_next, nbytes, cudaMemcpyDeviceToDevice));
-        CUDA_CHECK(cudaMemcpy(sciara->substates->Sh, sciara->substates->Sh_next, nbytes, cudaMemcpyDeviceToDevice));
-        CUDA_CHECK(cudaMemcpy(sciara->substates->ST, sciara->substates->ST_next, nbytes, cudaMemcpyDeviceToDevice));
-
+        cudaMemcpyAsync(sciara->substates->Sz, sciara->substates->Sz_next, 
+                        nbytes, cudaMemcpyDeviceToDevice, stream1);
+        cudaMemcpyAsync(sciara->substates->Sh, sciara->substates->Sh_next, 
+                        nbytes, cudaMemcpyDeviceToDevice, stream2);
+        cudaMemcpyAsync(sciara->substates->ST, sciara->substates->ST_next, 
+                        nbytes, cudaMemcpyDeviceToDevice, stream3);
+        cudaStreamSynchronize(stream1);
+        cudaStreamSynchronize(stream2);
+        cudaStreamSynchronize(stream3);
 
         // Global reduction
         if (sciara->simulation->step % reduceInterval == 0)
