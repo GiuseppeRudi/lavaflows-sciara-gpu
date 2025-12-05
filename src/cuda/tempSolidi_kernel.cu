@@ -1,4 +1,3 @@
-
 #include "../../include/cuda/tempSolidi_kernel.cuh"
 #include "../../include/core/buffer.h"
 #include "../../include/model/TempSolidifParams.hpp"

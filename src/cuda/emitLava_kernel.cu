@@ -3,7 +3,6 @@
 #include "../../include/core/buffer.h"
 #include "../../include/model/vent.cuh"
 #include "../../include/model/ConstantParams.hpp"
-#include "../../main.cu"
 
 #include <iostream>
 using namespace std;
