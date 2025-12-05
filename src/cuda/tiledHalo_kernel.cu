@@ -308,32 +308,5 @@ namespace tiledHalo {
     }
 
 
-    __global__
-    void computeNewTemperatureAndSolidification(const TempSolidifParams* __restrict__ ts) {
-        int i = blockIdx.y * blockDim.y + threadIdx.y;
-        int j = blockIdx.x * blockDim.x + threadIdx.x;
-
-        if (i >= ts->rows || j >= ts->cols) return;
-
-        double nT, aus;
-        double z = GET(ts->Sz, ts->cols, i, j);
-        double h = GET(ts->Sh, ts->cols, i, j);
-        double T = GET(ts->ST, ts->cols, i, j);
-        if (h > 0 && GET(ts->Mb, ts->cols, i, j) == false) {
-            // aus = 1.0 + (3 * T * T * T * ts->Pepsilon * ts->Psigma * ts->Pclock * ts->Pcool) / (ts->Prho * ts->Pcv * h * ts->Pac);
-            aus = 1.0 + (3 * pow(T, 3.0) * ts->Pepsilon * ts->Psigma * ts->Pclock * ts->Pcool) / (ts->Prho * ts->Pcv * h * ts->Pac);
-            // nT = T / cbrt(aus);
-            nT = T / pow(aus, 1.0 / 3.0);
-
-            // no solidification
-            if (nT > ts->PTsol) SET(ts->ST_next, ts->cols, i, j, nT);
-            else { // solidification 
-                SET(ts->Sz_next, ts->cols, i, j, z + h);
-                SET(ts->Sh_next, ts->cols, i, j, 0.0);
-                SET(ts->ST_next, ts->cols, i, j, ts->PTsol);
-                SET(ts->Mhs, ts->cols, i, j, GET(ts->Mhs, ts->cols, i, j) + h);
-            }
-        }
-    }
 }
 

@@ -11,6 +11,8 @@
 #include "include/cuda/CfAMo_kernel.cuh"
 #include "include/cuda/emitLava_kernel.cuh"
 #include "include/cuda/reduce_kernel.cuh"
+#include "include/cuda/tempSolidi_kernel.cuh"
+
 
 #include "include/core/kernelMode.h"
 #include "include/model/Sciara.cuh"
@@ -259,15 +261,9 @@ int main(int argc, char** argv)
             totalElements
         );
 
-       cudaStreamSynchronize(stream[2]);
+        cudaStreamSynchronize(stream[2]);
 
-        switch (mode) {
-            case KernelMode::GLOBAL: global::computeNewTemperatureAndSolidification<<<gridSize,blockSize>>>(ts); break;
-            case KernelMode::TILED: tiled::computeNewTemperatureAndSolidification<<<gridSize,blockSize>>>(ts); break;
-            case KernelMode::TILED_HALO: tiledHalo::computeNewTemperatureAndSolidification<<<gridSize,blockSize>>>(ts); break;
-            case KernelMode::CFAMO: cfamo::computeNewTemperatureAndSolidification<<<gridSize,blockSize>>>(ts); break;
-            case KernelMode::CFAME: cfame::computeNewTemperatureAndSolidification<<<gridSize,blockSize>>>(ts); break;
-        }
+        computeNewTemperatureAndSolidification<<<gridSize,blockSize>>>(ts);
 
          // Copy finale di tutti e 3 i buffer con UN SOLO kernel
         fused_copy_kernel<<<copyGrid, copyBlock, 0, stream[3]>>>(

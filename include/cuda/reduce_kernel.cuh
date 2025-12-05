@@ -1,3 +1,4 @@
+#include "include/cuda/reduce_kernel.cuh"
 #pragma once
 #include <cuda_runtime.h>
 
