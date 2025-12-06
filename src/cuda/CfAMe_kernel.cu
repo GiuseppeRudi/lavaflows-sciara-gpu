@@ -10,6 +10,7 @@
 using namespace std;
 
 namespace cfame {
+
     __global__ void outFlows_balance( const OutflowsBalanceParams* __restrict__ ob) {
 
         dim3 chunkDim(blockDim.x-2, blockDim.y-2,1);
@@ -118,7 +119,6 @@ namespace cfame {
 
             } while (loop);
 
-            // printf("  computeOutflows: avg=%f counter=%d\n", avg, counter);
 
             double f_out = 0.0;
             for (int k = 1; k < MOORE_NEIGHBORS; k++) {

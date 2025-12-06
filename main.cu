@@ -75,7 +75,7 @@ __global__ void fused_copy_kernel(
 
 int main(int argc, char** argv) {
 
-    KernelMode mode = KernelMode::GLOBAL;
+    KernelMode mode = KernelMode::CFAMO;
     cudaSetDevice(1);
 
     Sciara* sciara ;
@@ -121,7 +121,7 @@ int main(int argc, char** argv) {
     MassBalanceParams* mb;
     OutflowsBalanceParams *ob;
 
-    if (mode == KernelMode::CFAME) {
+    if (mode == KernelMode::CFAME || mode == KernelMode::CFAMO) {
         CUDA_CHECK(cudaMallocManaged(&ob, sizeof(OutflowsBalanceParams)));
         ob -> Xi = sciara->X->Xi;
         ob -> Xj = sciara->X->Xj;
@@ -217,10 +217,10 @@ int main(int argc, char** argv) {
              printf("Elapsed time [s]: %lf\n", static_cast<double>(timer.getTimeMilliseconds()) / 1000.0);
          }
 
-        if(*sciara->simulation->total_emitted_lava != 46997.805865){
-            emitLava_kernel<<<1, 2, 0, stream[0]>>>(lp);
-            cudaStreamSynchronize(stream[0]);
-        }
+  
+        emitLava_kernel<<<1, 2, 0, stream[0]>>>(lp);
+        cudaStreamSynchronize(stream[0]);
+        
 
         fused_copy_kernel<<<copyGrid, copyBlock, 0, stream[1]>>>(
             sciara->substates->Sh, sciara->substates->Sh_next,
@@ -277,7 +277,7 @@ int main(int argc, char** argv) {
             // total_current_lava = reduceAdd(
 
         if (sciara->simulation->step % 1000 == 0) {
-            // printf("Emitted lava [m]: %lf\n", *(sciara->simulation->total_emitted_lava));
+            //printf("Emitted lava [m]: %lf\n", *(sciara->simulation->total_emitted_lava));
             printf("Current lava [m]: %lf\n", total_current_lava);
          }
 
