@@ -6,14 +6,7 @@
 #pragma once
 
 namespace cfamo{
-__global__
-void compute_outflows( const outFlowsParams* p);
-
-
-__global__
-void mass_balance( const MassBalanceParams* mb);
-
-
+__global__ void outFlows_balance( const OutflowsBalanceParams* __restrict__ ob);
 }
 
 

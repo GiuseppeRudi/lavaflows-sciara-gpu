@@ -84,7 +84,7 @@ int main(int argc, char** argv) {
     // cuda kernel 
     dim3 blockSize(BLOCK_DIM_X, BLOCK_DIM_Y);
     dim3 gridSize(GRID_SIZE_X, GRID_SIZE_Y);
-    dim3 blockSizeCfame(BLOCK_DIM_X+2, BLOCK_DIM_Y+2);
+    dim3 blockSizeCfa(BLOCK_DIM_X+2, BLOCK_DIM_Y+2);
 
     // ARGS
     int max_steps = atoi(argv[MAX_STEPS_ID]);
@@ -236,7 +236,7 @@ int main(int argc, char** argv) {
             case KernelMode::GLOBAL: global::compute_outflows<<<gridSize, blockSize>>>(o); break;
             case KernelMode::TILED: tiled::compute_outflows<<<gridSize, blockSize>>>(o); break;
             case KernelMode::TILED_HALO: tiledHalo::compute_outflows<<<gridSize, blockSize>>>(o); break;
-            case KernelMode::CFAMO: cfamo::compute_outflows<<<gridSize, blockSize>>>(o); break;
+            case KernelMode::CFAMO: break;
             case KernelMode::CFAME: break;
         }
 
@@ -244,8 +244,8 @@ int main(int argc, char** argv) {
             case KernelMode::GLOBAL: global::mass_balance<<<gridSize, blockSize>>>(mb); break;
             case KernelMode::TILED: tiled::mass_balance<<<gridSize, blockSize>>>(mb); break;
             case KernelMode::TILED_HALO: tiledHalo::mass_balance<<<gridSize, blockSize>>>(mb); break;
-            case KernelMode::CFAMO: cfamo::mass_balance<<<gridSize, blockSize>>>(mb); break;
-            case KernelMode::CFAME: cfame::outFlows_balance<<<gridSize, blockSizeCfame>>>(ob); break;
+            case KernelMode::CFAMO: cfamo::outFlows_balance<<<gridSize, blockSizeCfa>>>(ob); break;
+            case KernelMode::CFAME: cfame::outFlows_balance<<<gridSize, blockSizeCfa>>>(ob); break;
         }
 
 
