@@ -8,29 +8,23 @@
 using namespace std;
 
 __global__
-void emitLava_kernel(LavaEmitParams *p)
-{
+void emitLava_kernel(LavaEmitParams *p) {
 
     int c  = d_params_const.cols;
-
     
-    
-    // Loop su tutti i vents
-    for (int idx = 0; idx < p->num_vents; idx++) {
-        TVent &v = p->vents[idx];
+    // for (int idx = 0; idx < p->num_vents; idx++) {
+    TVent &v = p->vents[threadIdx.x];
 
-        int i = v.y();
-        int j = v.x();
+    int i = v.y();
+    int j = v.x();
 
-        double old_h = GET(p->Sh, c, i, j);
-        double th = v.thickness(*p->elapsed_time, d_params_const.Pclock, 
-                                (unsigned int)d_params_const.emission_time, d_params_const.Pac);
-        double new_h = old_h + th;
+    double old_h = GET(p->Sh, c, i, j);
+    double th = v.thickness(*p->elapsed_time, d_params_const.Pclock, 
+                            (unsigned int)d_params_const.emission_time, d_params_const.Pac);
+    double new_h = old_h + th;
 
-        SET(p->Sh_next, c, i, j, new_h);
-        SET(p->ST_next, c, i, j, d_params_const.PTvent);
-
-        // Non serve atomicAdd perché c'è un solo thread
-        *p->total_emitted_lava += th;
-    }
+    SET(p->Sh_next, c, i, j, new_h);
+    SET(p->ST_next, c, i, j, d_params_const.PTvent);
+        
+    // *p->total_emitted_lava += th;
 }

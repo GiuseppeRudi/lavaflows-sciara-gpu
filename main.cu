@@ -73,8 +73,7 @@ __global__ void fused_copy_kernel(
 }
 
 
-int main(int argc, char** argv)
-{
+int main(int argc, char** argv) {
 
     KernelMode mode = KernelMode::GLOBAL;
     cudaSetDevice(1);
@@ -167,7 +166,7 @@ int main(int argc, char** argv)
     util::Timer timer;
 
     size_t nbytes = sciara->domain->rows * sciara->domain->cols * sizeof(double);
-    int dev = 1; 
+    int dev = 0; 
 
     // Setup per kernel copy fusion
     int totalElements = sciara->domain->rows * sciara->domain->cols;
@@ -177,8 +176,6 @@ int main(int argc, char** argv)
     // Crea 4 stream per massimo overlapping
     cudaStream_t stream[4];
     for(int i = 0; i < 4; i++) cudaStreamCreate(&stream[i]);
-    
-
     
     // Host
     ConstantParams h_params;
@@ -220,15 +217,10 @@ int main(int argc, char** argv)
              printf("Elapsed time [s]: %lf\n", static_cast<double>(timer.getTimeMilliseconds()) / 1000.0);
          }
 
-
         if(*sciara->simulation->total_emitted_lava != 46997.805865){
-            emitLava_kernel<<<1, 1, 0, stream[0]>>>(lp);
-
+            emitLava_kernel<<<1, 2, 0, stream[0]>>>(lp);
             cudaStreamSynchronize(stream[0]);
         }
-
-    
-
 
         fused_copy_kernel<<<copyGrid, copyBlock, 0, stream[1]>>>(
             sciara->substates->Sh, sciara->substates->Sh_next,
@@ -285,8 +277,8 @@ int main(int argc, char** argv)
             // total_current_lava = reduceAdd(
 
         if (sciara->simulation->step % 1000 == 0) {
-             printf("Emitted lava [m]: %lf\n", *(sciara->simulation->total_emitted_lava));
-             printf("Current lava [m]: %lf\n", total_current_lava);
+            // printf("Emitted lava [m]: %lf\n", *(sciara->simulation->total_emitted_lava));
+            printf("Current lava [m]: %lf\n", total_current_lava);
          }
 
     }
@@ -294,7 +286,7 @@ int main(int argc, char** argv)
     cudaDeviceSynchronize();
 
 
-    printf("Elapsed time [s]: %lf\n", static_cast<double>(timer.getTimeMilliseconds()) / 1000.0);
+    // printf("Elapsed time [s]: %lf\n", static_cast<double>(timer.getTimeMilliseconds()) / 1000.0);
 
     // printf("Saving output to %s...\n", argv[OUTPUT_PATH_ID]);
     // saveConfiguration(argv[OUTPUT_PATH_ID], sciara);
