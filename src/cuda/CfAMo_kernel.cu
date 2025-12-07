@@ -35,128 +35,148 @@ namespace cfamo {
         __syncthreads();
 
 
-        double f_out_sum = 0.0;
    
+        //if (i < 0 or i >= r or j < 0 or j >= c)
+        //    return;
+        
         if (i < 0 or i >= r or j < 0 or j >= c)
             return;
+
+        double initial_t = GET(ob->ST, c, i, j);
+        double initial_h = GET(ob->Sh, c, i, j);
+
+        bool has_lava = (initial_h > 0);
+        double f_out_sum = 0.0;
         
-       
-        if (GET(ob->Sh, c, i, j) > 0) {
-            bool eliminated[MOORE_NEIGHBORS];
-            double z[MOORE_NEIGHBORS];
-            double h[MOORE_NEIGHBORS];
-            double H[MOORE_NEIGHBORS];
-            double theta[MOORE_NEIGHBORS];
-            double w[MOORE_NEIGHBORS];
-            double Pr[MOORE_NEIGHBORS];
-            bool loop;
-            int counter;
-            double sz0, sz, T, avg, rr, hc;
-           
-            T = GET(ob->ST, c, i, j);
-            rr = pow(10, d_params_const._a + d_params_const._b * T);
-            hc = pow(10, d_params_const._c + d_params_const._d * T);
- 
- 
+        // Variabili locali - inizializzate anche per thread senza lava
+        bool eliminated[MOORE_NEIGHBORS];
+        double z[MOORE_NEIGHBORS];
+        double h[MOORE_NEIGHBORS];
+        double H[MOORE_NEIGHBORS];
+        double theta[MOORE_NEIGHBORS];
+        double sz0, sz, avg, rr, hc;
+        int counter;
+    
+        if (has_lava) {
+            // ===== CALCOLI SOLO PER THREAD CON LAVA =====
+            
+            rr = pow(10, d_params_const._a + d_params_const._b * initial_t);
+            hc = pow(10, d_params_const._c + d_params_const._d * initial_t);
             sz0 = GET(ob->Sz, c, i, j);
- 
+            
+            // Carica dati dei vicini
             for (int k = 0; k < MOORE_NEIGHBORS; k++) {
                 int ni = i + ob->Xi[k];
                 int nj = j + ob->Xj[k];
                 if (ni >= 0 && ni < r && nj >= 0 && nj < c) {
                     sz = GET(ob->Sz, c, ni, nj);
                     h[k] = GET(ob->Sh, c, ni, nj);
-                
-                    if (k < VON_NEUMANN_NEIGHBORS) z[k] = sz;
-                    else z[k] = sz0 - (sz0 - sz) / sqrt(2.0);
+                    
+                    if (k < VON_NEUMANN_NEIGHBORS) 
+                        z[k] = sz;
+                    else 
+                        z[k] = sz0 - (sz0 - sz) / sqrt(2.0);
+                } else {
+                    h[k] = 0.0;
+                    z[k] = 0.0;
                 }
- 
-                w[k] = d_params_const.Pc;
-                Pr[k] = rr;
             }
- 
+            
+            // Inizializza H, theta, eliminated
             H[0] = z[0];
             theta[0] = 0;
             eliminated[0] = false;
- 
+            
             for (int k = 1; k < MOORE_NEIGHBORS; k++) {
-                if (z[0] + h[0] > z[k] + h[k]) { //  && z[k]!=-1 && h[k]!=-1
+                if (z[0] + h[0] > z[k] + h[k]) { 
                     H[k] = z[k] + h[k];
-                    theta[k] = atan(((z[0] + h[0]) - (z[k] + h[k])) / w[k]);
+                    theta[k] = atan(((z[0] + h[0]) - (z[k] + h[k])) / d_params_const.Pc);
                     eliminated[k] = false;
+                } else {
+                    eliminated[k] = true;
                 }
-                
             }
- 
+            
+            // Algoritmo di bilanciamento
+            bool loop;
             do {
                 loop = false;
                 avg = h[0];
                 counter = 0;
- 
+                
                 for (int k = 0; k < MOORE_NEIGHBORS; k++) {
                     if (!eliminated[k]) {
                         avg += H[k];
                         counter++;
                     }
                 }
- 
-                if (counter != 0) avg = avg / double(counter);
- 
-                for (int k = 0; k < MOORE_NEIGHBORS; k++){
+                
+                if (counter != 0) 
+                    avg = avg / double(counter);
+                
+                for (int k = 0; k < MOORE_NEIGHBORS; k++) {
                     if (!eliminated[k] && avg <= H[k]) {
                         eliminated[k] = true;
                         loop = true;
                     }
                 }
- 
             } while (loop);
-  
-            double f_out = 0.0;
-            double t = GET(ob->ST, c, i, j);
-
-            for (int n = 1; n < MOORE_NEIGHBORS; n++) {
-
-                int ti_n =  threadIdx.y + ob->Xi[n] ;
-                int tj_n =  threadIdx.x + ob->Xj[n] ;
-           
-                if(!(ti_n < 0 or ti_n >= blockDim.y or tj_n < 0 or tj_n >= blockDim.x)){
+            
+        } // fine if (has_lava)
+    
+    
+        // ===== LOOP SUI VICINI - TUTTI I THREAD DEVONO ENTRARE =====
+        for (int n = 1; n < MOORE_NEIGHBORS; n++) {
+            
+            // Calcola indici del vicino nella shared memory
+            int ti_n = threadIdx.y + ob->Xi[n];
+            int tj_n = threadIdx.x + ob->Xj[n];
+            
+            // Solo i thread con lava calcolano i flussi
+            if (has_lava) {
+                // Verifica che il vicino sia dentro il blocco
+                if (ti_n >= 0 && ti_n < blockDim.y && 
+                    tj_n >= 0 && tj_n < blockDim.x) {
+                    
+                    // Verifica condizioni per il flusso
                     if (!eliminated[n] && h[0] > hc * cos(theta[n])) {
-                        f_out = Pr[n] * (avg - H[n]);
-                        //printf("Cell (%d,%d) to Cell (%d,%d): f_out = %f\n", 114, 71, i + ob->Xi[n], j + ob->Xj[n], f_out);
-                        f_out_sum += f_out ;
-                        //printf("outflow from cell (%d,%d): f_out_sum = %f\n", 114, 71, f_out_sum);
+                        double f_out = rr * (avg - H[n]);
+                        f_out_sum += f_out;
+                        
+                        // Scrivi in shared memory
                         f_shared[ti_n][tj_n] += f_out;
-                        t_shared[ti_n][tj_n] += f_out * t;
+                        t_shared[ti_n][tj_n] += f_out * initial_t;
                     }
                 }
-                __syncthreads();
             }
- 
+            
+            // TUTTI i thread (con o senza lava) devono sincronizzarsi
+            __syncthreads();
+            
         }
 
 
-        //if(i == 114 and j == 71)
-        //printf("outflow from cell (%d,%d): f_out_sum = %f\n", 114, 71, f_out_sum);
 
-        double initial_h = GET(ob->Sh, c, i, j);
-        double initial_t = GET(ob->ST, c, i, j);
-
-        double h_next = initial_h;
-        double t_next = initial_h * initial_t;            
-        if(tr > 0 and tr < chunkDim.y + 1 and  tc > 0 and tc < chunkDim.x + 1) {
- 
+        if(tr > 0 and tr < chunkDim.y + 1 and tc > 0 and tc < chunkDim.x + 1) {
+            
+            double h_next = initial_h;
+            double t_next = initial_h * initial_t;  
             double inFlow_sum = f_shared[tr][tc];
-            if(i == 114 and j == 71)
-                //printf("outflow from cell (%d,%d): f_out_sum = %f\n", 114, 71, f_out_sum);
-            h_next +=  (inFlow_sum - f_out_sum);
-            t_next += (t_shared[tr][tc]) - f_out_sum * initial_t;
-       
-        }
+            
+    
+            
+            h_next += (inFlow_sum - f_out_sum);
+            
+    
+            
+            t_next += (t_shared[tr][tc]) - (f_out_sum * initial_t);
 
-        if (h_next > 0.0) {
-            t_next /= h_next;
-            SET(ob->ST_next, c, i, j, t_next);
-            SET(ob->Sh_next, c, i, j, h_next);
-        }
+            if (h_next > 0.0) {
+                    t_next /= h_next;
+                    SET(ob->ST_next, c, i, j, t_next);
+                    SET(ob->Sh_next, c, i, j, h_next);
+            }
+            
+        } 
     }
 }

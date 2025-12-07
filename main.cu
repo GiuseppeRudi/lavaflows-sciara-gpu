@@ -84,7 +84,7 @@ int main(int argc, char** argv) {
     // cuda kernel 
     dim3 blockSize(BLOCK_DIM_X, BLOCK_DIM_Y);
     dim3 gridSize(GRID_SIZE_X, GRID_SIZE_Y);
-    dim3 blockSizeCfa(BLOCK_DIM_X+2, BLOCK_DIM_Y+2);
+    dim3 blockSizeCfa(TILE_Y_HALO, TILE_X_HALO);
 
     // ARGS
     int max_steps = atoi(argv[MAX_STEPS_ID]);
