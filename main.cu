@@ -75,19 +75,18 @@ __global__ void fused_copy_kernel(
 
 int main(int argc, char** argv) {
 
-    KernelMode mode = KernelMode::CFAME;
+    KernelMode mode = KernelMode::GLOBAL;
     cudaSetDevice(1);
 
     Sciara* sciara ;
     init(sciara);
 
-    // cuda kernel 
     dim3 blockSize(BLOCK_DIM_X, BLOCK_DIM_Y);
     dim3 gridSize(GRID_SIZE_X, GRID_SIZE_Y);
     dim3 blockSizeCfa(TILE_Y_HALO, TILE_X_HALO);
 
-    // ARGS
     int max_steps = atoi(argv[MAX_STEPS_ID]);
+    printf("MMax steps: %d\n", max_steps);
     int reduceInterval = atoi(argv[REDUCE_INTERVL_ID]);
     double thickness_threshold = atof(argv[THICKNESS_THRESHOLD_ID]);
     loadConfiguration(argv[INPUT_PATH_ID], sciara);
@@ -201,31 +200,19 @@ int main(int argc, char** argv) {
     cudaMemPrefetchAsync(sciara->substates->Sz_next, nbytes, dev, 0);
     cudaDeviceSynchronize();
 
-    // ============================================
-    // PREPARAZIONE CUDA GRAPH
-    // ============================================
-    
     cudaGraph_t graph;
     cudaGraphExec_t graphExec;
     cudaStream_t mainStream;
     cudaStreamCreate(&mainStream);
     
-    // Host memory pinned per check asincrono
     double *h_current_lava_pinned;
     cudaHostAlloc(&h_current_lava_pinned, sizeof(double), cudaHostAllocMapped);
     *h_current_lava_pinned = -1.0;
     
-    // ============================================
-    // CATTURA DEL GRAPH (1 iterazione completa)
-    // ============================================
-    
-    std::cout << "Capturing CUDA Graph...\n";
     cudaStreamBeginCapture(mainStream, cudaStreamCaptureModeGlobal);
     
-    // 1. Emit Lava
     emitLava_kernel<<<1, 2, 0, mainStream>>>(lp);
     
-    // 2. First Copy (Sh, ST)
     fused_copy_kernel<<<copyGrid, copyBlock, 0, mainStream>>>(
         sciara->substates->Sh, sciara->substates->Sh_next,
         sciara->substates->ST, sciara->substates->ST_next,
@@ -233,23 +220,25 @@ int main(int argc, char** argv) {
         totalElements
     );
     
-    // 3. Compute Outflows & Mass Balance (basato su mode fissata)
     if (mode == KernelMode::GLOBAL) {
         global::compute_outflows<<<gridSize, blockSize, 0, mainStream>>>(o);
         global::mass_balance<<<gridSize, blockSize, 0, mainStream>>>(mb);
-    } else if (mode == KernelMode::TILED) {
+    } 
+    else if (mode == KernelMode::TILED) {
         tiled::compute_outflows<<<gridSize, blockSize, 0, mainStream>>>(o);
         tiled::mass_balance<<<gridSize, blockSize, 0, mainStream>>>(mb);
-    } else if (mode == KernelMode::TILED_HALO) {
+    } 
+    else if (mode == KernelMode::TILED_HALO) {
         tiledHalo::compute_outflows<<<gridSize, blockSize, 0, mainStream>>>(o);
         tiledHalo::mass_balance<<<gridSize, blockSize, 0, mainStream>>>(mb);
-    } else if (mode == KernelMode::CFAMO) {
+    } 
+    else if (mode == KernelMode::CFAMO) {
         cfamo::outFlows_balance<<<gridSize, blockSizeCfa, 0, mainStream>>>(ob);
-    } else if (mode == KernelMode::CFAME) {
+    } 
+    else if (mode == KernelMode::CFAME) {
         cfame::outFlows_balance<<<gridSize, blockSizeCfa, 0, mainStream>>>(ob);
     }
     
-    // 4. Second Copy (Sh, ST)
     fused_copy_kernel<<<copyGrid, copyBlock, 0, mainStream>>>(
         sciara->substates->Sh, sciara->substates->Sh_next,
         sciara->substates->ST, sciara->substates->ST_next,
@@ -257,10 +246,8 @@ int main(int argc, char** argv) {
         totalElements
     );
     
-    // 5. Temperature and Solidification
     computeNewTemperatureAndSolidification<<<gridSize, blockSize, 0, mainStream>>>(ts);
     
-    // 6. Final Copy (Sz, Sh, ST)
     fused_copy_kernel<<<copyGrid, copyBlock, 0, mainStream>>>(
         sciara->substates->Sz, sciara->substates->Sz_next,
         sciara->substates->Sh, sciara->substates->Sh_next,
@@ -269,81 +256,54 @@ int main(int argc, char** argv) {
     );
     
     cudaStreamEndCapture(mainStream, &graph);
-    
-    // Instantiate graph
+
     cudaGraphInstantiate(&graphExec, graph, NULL, NULL, 0);
-    cudaGraphDestroy(graph); // Non più necessario dopo instantiate
-    
-    std::cout << "Graph captured successfully!\n";
-    
-    // ============================================
-    // MAIN SIMULATION LOOP CON GRAPH
-    // ============================================
+    cudaGraphDestroy(graph); 
     
     total_current_lava = -1;
     bool should_continue = true;
-    int batch_size = 100; // Lancia 100 iterazioni del graph prima di checkare
-    
-    std::cout << "Starting simulation with CUDA Graphs...\n";
+    int batch_size = 1000; 
     
     while (should_continue) {
-        // Launch graph multiple times senza sincronizzazione
-        int iterations_to_run = std::min(batch_size, 
-                                         max_steps > 0 ? max_steps - sciara->simulation->step : batch_size);
         
-        std::cout << "ewcc...\n";
+        int iterations_to_run = batch_size;
+        sciara->simulation->step+=iterations_to_run;
 
+
+        //if (max_steps > 0) {
+        //    iterations_to_run = std::min(batch_size, max_steps - sciara->simulation->step);
+        //}
+        
+        
+        //if (iterations_to_run <= 0) {
+        //    break;
+        //}
+        
         for (int i = 0; i < iterations_to_run; i++) {
             cudaGraphLaunch(graphExec, mainStream);
-            
-            std::cout << "dsddsd...\n";
-
-            // Aggiorna stato HOST-side (no GPU sync necessaria!)
-            *sciara->simulation->elapsed_time += sciara->parameters->Pclock;
-
-            sciara->simulation->step++;
         }
         
-        // Sync solo dopo il batch
         cudaStreamSynchronize(mainStream);
         
-        // ============================================
-        // CHECK CONDIZIONI DI USCITA (ogni batch)
-        // ============================================
-        
-        std::cout << "cc...\n";
-
-        // Check reduction ogni reduceInterval
-        if (sciara->simulation->step % reduceInterval == 0 || 
-            sciara->simulation->step % 1000 == 0) {
-            total_current_lava = reduceOnGPU(sciara->substates->Sh, 
-                                             sciara->domain->rows, 
-                                             sciara->domain->cols);
-        }
-        std::cout << "dd...\n";
 
         
-        // Print progress ogni 1000 step
-        if (sciara->simulation->step % 1000 == 0) {
-            std::cout << "=== Simulation Step " << sciara->simulation->step << " ===\n";
-            printf("Elapsed time [s]: %lf\n", 
-                   static_cast<double>(timer.getTimeMilliseconds()) / 1000.0);
-            printf("Current lava [m]: %lf\n", total_current_lava);
-        }
+        total_current_lava = reduceOnGPU(sciara->substates->Sh, 
+                                        sciara->domain->rows, 
+                                        sciara->domain->cols);
         
-        // Valuta condizioni di uscita
-        bool max_steps_reached = (max_steps > 0 && sciara->simulation->step >= max_steps);
-        bool time_exceeded = (*sciara->simulation->elapsed_time > sciara->simulation->effusion_duration);
-        bool lava_below_threshold = (total_current_lava != -1 && 
-                                      total_current_lava <= thickness_threshold);
+        if(batch_size==999) batch_size =1000;
+
+        std::cout << "=== Simulation Step " << sciara->simulation->step << " ===\n";
+        printf("Elapsed time [s]: %lf\n", 
+            static_cast<double>(timer.getTimeMilliseconds()) / 1000.0);
+        printf("Current lava [m]: %lf\n", total_current_lava);
         
-        should_continue = !max_steps_reached && 
-                         (!time_exceeded || total_current_lava == -1 || total_current_lava > thickness_threshold);
+        bool condition1 = (max_steps > 0 && sciara->simulation->step < max_steps);
+        bool condition2 = (*sciara->simulation->elapsed_time <= sciara->simulation->effusion_duration);
+        bool condition3 = (total_current_lava == -1 || total_current_lava > thickness_threshold);
         
-        // Early exit se tutte le condizioni sono soddisfatte
-        if (time_exceeded && lava_below_threshold && total_current_lava != -1) {
-            should_continue = false;
-        }
+        
+        should_continue = (condition1 || condition2 || condition3);
     }
     
     cudaDeviceSynchronize();
