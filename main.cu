@@ -201,92 +201,162 @@ int main(int argc, char** argv) {
     cudaMemPrefetchAsync(sciara->substates->Sz_next, nbytes, dev, 0);
     cudaDeviceSynchronize();
 
-   
-    while ((max_steps > 0 && sciara->simulation->step < max_steps) || (*sciara->simulation->elapsed_time <= sciara->simulation->effusion_duration) || (total_current_lava == -1 || total_current_lava > thickness_threshold)) {
-        *sciara->simulation->elapsed_time += sciara->parameters->Pclock;
-        sciara->simulation->step++;
-        if (sciara->simulation->step % 1000 == 0) {
-             std::cout << "=== Simulation Step " << sciara->simulation->step << " ===\n";
-             printf("Elapsed time [s]: %lf\n", static_cast<double>(timer.getTimeMilliseconds()) / 1000.0);
-         }
-
-  
-        emitLava_kernel<<<1, 2, 0, stream[0]>>>(lp);
-        cudaStreamSynchronize(stream[0]);
-        
-
-        fused_copy_kernel<<<copyGrid, copyBlock, 0, stream[1]>>>(
-            sciara->substates->Sh, sciara->substates->Sh_next,
-            sciara->substates->ST, sciara->substates->ST_next,
-            nullptr, nullptr,
-            totalElements
-        );
-
-        cudaStreamSynchronize(stream[1]);
-
-       
-        switch (mode) {
-            case KernelMode::GLOBAL: global::compute_outflows<<<gridSize, blockSize>>>(o); break;
-            case KernelMode::TILED: tiled::compute_outflows<<<gridSize, blockSize>>>(o); break;
-            case KernelMode::TILED_HALO: tiledHalo::compute_outflows<<<gridSize, blockSize>>>(o); break;
-            case KernelMode::CFAMO: break;
-            case KernelMode::CFAME: break;
-        }
-
-        switch (mode) {
-            case KernelMode::GLOBAL: global::mass_balance<<<gridSize, blockSize>>>(mb); break;
-            case KernelMode::TILED: tiled::mass_balance<<<gridSize, blockSize>>>(mb); break;
-            case KernelMode::TILED_HALO: tiledHalo::mass_balance<<<gridSize, blockSize>>>(mb); break;
-            case KernelMode::CFAMO: cfamo::outFlows_balance<<<gridSize, blockSizeCfa>>>(ob); break;
-            case KernelMode::CFAME: cfame::outFlows_balance<<<gridSize, blockSizeCfa>>>(ob); break;
-        }
-
-
-        // Copy solo dopo che mass_balance ha scritto i risultati
-        fused_copy_kernel<<<copyGrid, copyBlock, 0, stream[2]>>>(
-            sciara->substates->Sh, sciara->substates->Sh_next,
-            sciara->substates->ST, sciara->substates->ST_next,
-            nullptr, nullptr,
-            totalElements
-        );
-
-        cudaStreamSynchronize(stream[2]);
-
-        computeNewTemperatureAndSolidification<<<gridSize,blockSize>>>(ts);
-
-         // Copy finale di tutti e 3 i buffer con UN SOLO kernel
-        fused_copy_kernel<<<copyGrid, copyBlock, 0, stream[3]>>>(
-            sciara->substates->Sz, sciara->substates->Sz_next,
-            sciara->substates->Sh, sciara->substates->Sh_next,
-            sciara->substates->ST, sciara->substates->ST_next,
-            totalElements
-        );
-
-        cudaStreamSynchronize(stream[3]);
-
-        // Global reduction
-        if (sciara->simulation->step % reduceInterval == 0)
-            total_current_lava = reduceOnGPU(sciara->substates->Sh, sciara->domain->rows, sciara->domain->cols);
-            // total_current_lava = reduceAdd(
-
-        if (sciara->simulation->step % 1000 == 0) {
-            //printf("Emitted lava [m]: %lf\n", *(sciara->simulation->total_emitted_lava));
-            printf("Current lava [m]: %lf\n", total_current_lava);
-         }
-
+    // ============================================
+    // PREPARAZIONE CUDA GRAPH
+    // ============================================
+    
+    cudaGraph_t graph;
+    cudaGraphExec_t graphExec;
+    cudaStream_t mainStream;
+    cudaStreamCreate(&mainStream);
+    
+    // Host memory pinned per check asincrono
+    double *h_current_lava_pinned;
+    cudaHostAlloc(&h_current_lava_pinned, sizeof(double), cudaHostAllocMapped);
+    *h_current_lava_pinned = -1.0;
+    
+    // ============================================
+    // CATTURA DEL GRAPH (1 iterazione completa)
+    // ============================================
+    
+    std::cout << "Capturing CUDA Graph...\n";
+    cudaStreamBeginCapture(mainStream, cudaStreamCaptureModeGlobal);
+    
+    // 1. Emit Lava
+    emitLava_kernel<<<1, 2, 0, mainStream>>>(lp);
+    
+    // 2. First Copy (Sh, ST)
+    fused_copy_kernel<<<copyGrid, copyBlock, 0, mainStream>>>(
+        sciara->substates->Sh, sciara->substates->Sh_next,
+        sciara->substates->ST, sciara->substates->ST_next,
+        nullptr, nullptr,
+        totalElements
+    );
+    
+    // 3. Compute Outflows & Mass Balance (basato su mode fissata)
+    if (mode == KernelMode::GLOBAL) {
+        global::compute_outflows<<<gridSize, blockSize, 0, mainStream>>>(o);
+        global::mass_balance<<<gridSize, blockSize, 0, mainStream>>>(mb);
+    } else if (mode == KernelMode::TILED) {
+        tiled::compute_outflows<<<gridSize, blockSize, 0, mainStream>>>(o);
+        tiled::mass_balance<<<gridSize, blockSize, 0, mainStream>>>(mb);
+    } else if (mode == KernelMode::TILED_HALO) {
+        tiledHalo::compute_outflows<<<gridSize, blockSize, 0, mainStream>>>(o);
+        tiledHalo::mass_balance<<<gridSize, blockSize, 0, mainStream>>>(mb);
+    } else if (mode == KernelMode::CFAMO) {
+        cfamo::outFlows_balance<<<gridSize, blockSizeCfa, 0, mainStream>>>(ob);
+    } else if (mode == KernelMode::CFAME) {
+        cfame::outFlows_balance<<<gridSize, blockSizeCfa, 0, mainStream>>>(ob);
     }
+    
+    // 4. Second Copy (Sh, ST)
+    fused_copy_kernel<<<copyGrid, copyBlock, 0, mainStream>>>(
+        sciara->substates->Sh, sciara->substates->Sh_next,
+        sciara->substates->ST, sciara->substates->ST_next,
+        nullptr, nullptr,
+        totalElements
+    );
+    
+    // 5. Temperature and Solidification
+    computeNewTemperatureAndSolidification<<<gridSize, blockSize, 0, mainStream>>>(ts);
+    
+    // 6. Final Copy (Sz, Sh, ST)
+    fused_copy_kernel<<<copyGrid, copyBlock, 0, mainStream>>>(
+        sciara->substates->Sz, sciara->substates->Sz_next,
+        sciara->substates->Sh, sciara->substates->Sh_next,
+        sciara->substates->ST, sciara->substates->ST_next,
+        totalElements
+    );
+    
+    cudaStreamEndCapture(mainStream, &graph);
+    
+    // Instantiate graph
+    cudaGraphInstantiate(&graphExec, graph, NULL, NULL, 0);
+    cudaGraphDestroy(graph); // Non più necessario dopo instantiate
+    
+    std::cout << "Graph captured successfully!\n";
+    
+    // ============================================
+    // MAIN SIMULATION LOOP CON GRAPH
+    // ============================================
+    
+    total_current_lava = -1;
+    bool should_continue = true;
+    int batch_size = 100; // Lancia 100 iterazioni del graph prima di checkare
+    
+    std::cout << "Starting simulation with CUDA Graphs...\n";
+    
+    while (should_continue) {
+        // Launch graph multiple times senza sincronizzazione
+        int iterations_to_run = std::min(batch_size, 
+                                         max_steps > 0 ? max_steps - sciara->simulation->step : batch_size);
+        
+        std::cout << "ewcc...\n";
 
+        for (int i = 0; i < iterations_to_run; i++) {
+            cudaGraphLaunch(graphExec, mainStream);
+            
+            std::cout << "dsddsd...\n";
+
+            // Aggiorna stato HOST-side (no GPU sync necessaria!)
+            *sciara->simulation->elapsed_time += sciara->parameters->Pclock;
+
+            sciara->simulation->step++;
+        }
+        
+        // Sync solo dopo il batch
+        cudaStreamSynchronize(mainStream);
+        
+        // ============================================
+        // CHECK CONDIZIONI DI USCITA (ogni batch)
+        // ============================================
+        
+        std::cout << "cc...\n";
+
+        // Check reduction ogni reduceInterval
+        if (sciara->simulation->step % reduceInterval == 0 || 
+            sciara->simulation->step % 1000 == 0) {
+            total_current_lava = reduceOnGPU(sciara->substates->Sh, 
+                                             sciara->domain->rows, 
+                                             sciara->domain->cols);
+        }
+        std::cout << "dd...\n";
+
+        
+        // Print progress ogni 1000 step
+        if (sciara->simulation->step % 1000 == 0) {
+            std::cout << "=== Simulation Step " << sciara->simulation->step << " ===\n";
+            printf("Elapsed time [s]: %lf\n", 
+                   static_cast<double>(timer.getTimeMilliseconds()) / 1000.0);
+            printf("Current lava [m]: %lf\n", total_current_lava);
+        }
+        
+        // Valuta condizioni di uscita
+        bool max_steps_reached = (max_steps > 0 && sciara->simulation->step >= max_steps);
+        bool time_exceeded = (*sciara->simulation->elapsed_time > sciara->simulation->effusion_duration);
+        bool lava_below_threshold = (total_current_lava != -1 && 
+                                      total_current_lava <= thickness_threshold);
+        
+        should_continue = !max_steps_reached && 
+                         (!time_exceeded || total_current_lava == -1 || total_current_lava > thickness_threshold);
+        
+        // Early exit se tutte le condizioni sono soddisfatte
+        if (time_exceeded && lava_below_threshold && total_current_lava != -1) {
+            should_continue = false;
+        }
+    }
+    
     cudaDeviceSynchronize();
-
-
-    // printf("Elapsed time [s]: %lf\n", static_cast<double>(timer.getTimeMilliseconds()) / 1000.0);
-
-    // printf("Saving output to %s...\n", argv[OUTPUT_PATH_ID]);
-    // saveConfiguration(argv[OUTPUT_PATH_ID], sciara);
-
-    // printf("Releasing memory...\n");
-    // finalize(sciara);
-
+    
+    std::cout << "Simulation completed at step " << sciara->simulation->step << "\n";
+    printf("Final elapsed time [s]: %lf\n", 
+           static_cast<double>(timer.getTimeMilliseconds()) / 1000.0);
+    
+    // Cleanup
+    cudaGraphExecDestroy(graphExec);
+    cudaStreamDestroy(mainStream);
+    cudaFreeHost(h_current_lava_pinned);
+    
     return 0;
 }
 
