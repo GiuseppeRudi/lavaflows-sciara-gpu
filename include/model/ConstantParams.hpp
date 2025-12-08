@@ -1,5 +1,5 @@
 #pragma once
-
+#include "../core/constants.h"
 struct ConstantParams {
     int rows, cols;
     double Pclock;
@@ -14,6 +14,8 @@ struct ConstantParams {
     double Prho;
     double Pcv;
     double PTsol;
+    int Xi[MOORE_NEIGHBORS];
+    int Xj[MOORE_NEIGHBORS];
 };
 
 

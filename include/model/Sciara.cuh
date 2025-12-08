@@ -5,6 +5,7 @@
 #include "../../include/model/vent.cuh"
 #include <math.h>
 #include <stdlib.h>
+#include "../core/constants.h"
 
 
 typedef struct
@@ -29,8 +30,8 @@ typedef struct
 
 typedef struct
 {
-  int* Xi;
-  int* Xj;
+  int Xi[MOORE_NEIGHBORS] = {0, -1, 0, 0, 1, -1, 1, 1, -1};
+  int Xj[MOORE_NEIGHBORS] = {0,  0, -1, 1, 0, -1, -1, 1, 1};
 } NeighsRelativeCoords;
 
 typedef struct

@@ -107,8 +107,6 @@ void simulationInitialize(Sciara* sciara)
       sciara->parameters->d);
 }
 
-  int _Xi[] = {0, -1,  0,  0,  1, -1,  1,  1, -1}; // Xj: Moore neighborhood row coordinates (see below)
-  int _Xj[] = {0,  0, -1,  1,  0, -1, -1,  1,  1}; // Xj: Moore neighborhood col coordinates (see below)
 
 void init(Sciara*& sciara)
 {
@@ -117,19 +115,7 @@ void init(Sciara*& sciara)
   sciara->domain = new Domain;
 
   sciara->X = new NeighsRelativeCoords;
-  CUDA_CHECK(cudaMallocManaged(&sciara->X->Xi,MOORE_NEIGHBORS * sizeof(int)));
-  CUDA_CHECK(cudaMallocManaged(&sciara->X->Xj,MOORE_NEIGHBORS * sizeof(int)));
-
-
-  // sciara->X->Xi = new int[MOORE_NEIGHBORS];
-  // sciara->X->Xj = new int[MOORE_NEIGHBORS];
-  for (int n=0; n<MOORE_NEIGHBORS; n++)
-  {
-    sciara->X->Xi[n] = _Xi[n];
-    sciara->X->Xj[n] = _Xj[n];
-  }
-
-
+  
   sciara->substates = new Substates; //Substates allocation is done when the confiugration is loaded
   sciara->parameters = new Parameters;
   sciara->simulation = new Simulation;
@@ -143,8 +129,6 @@ void finalize(Sciara*& sciara)
 {
   deallocateSubstates(sciara);
   delete sciara->domain;
-  delete sciara->X->Xi;
-  delete sciara->X->Xj;
   delete sciara->X;
   delete sciara->substates;
   delete sciara->parameters;

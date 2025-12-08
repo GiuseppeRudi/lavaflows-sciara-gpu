@@ -15,6 +15,7 @@ namespace cfame {
 
         dim3 chunkDim(blockDim.x-2, blockDim.y-2,1);
 
+
         // local index 
         int tc = threadIdx.x;
         int tr = threadIdx.y;
@@ -52,20 +53,15 @@ namespace cfame {
             bool loop;
             int counter;
             double sz0, sz, T, avg, rr, hc;
-            
-            // printf("  computeOutflows: h0=%f\n", GET(p->Sh, p->c, i, j));
 
             T = GET(ob->ST, c, i, j);
             rr = pow(10, d_params_const._a + d_params_const._b * T);
             hc = pow(10, d_params_const._c + d_params_const._d * T);
-
-            // printf("computeOutflows: Cell (%d,%d) T=%f rr=%f hc=%f sz0=%f\n", i, j, T, rr, hc, sz0);
-
             sz0 = GET(ob->Sz, c, i, j);
 
             for (int k = 0; k < MOORE_NEIGHBORS; k++) {
-                int ni = i + ob->Xi[k];
-                int nj = j + ob->Xj[k];
+                int ni = i + d_params_const.Xi[k];
+                int nj = j + d_params_const.Xj[k];
                 if (ni >= 0 && ni < r && nj >= 0 && nj < c) {
                     sz = GET(ob->Sz, c, ni, nj);
                     h[k] = GET(ob->Sh, c, ni, nj);
@@ -153,15 +149,15 @@ namespace cfame {
             double h_next = initial_h;
             double t_next = initial_h * initial_t;
             for (int n = 1; n < MOORE_NEIGHBORS; ++n) {
-                int ni = i + ob->Xi[n];
-                int nj = j + ob->Xj[n];
+                int ni = i + d_params_const.Xi[n];
+                int nj = j + d_params_const.Xj[n];
 
                 if (ni < 0 || nj < 0 || ni >= r || nj >= c) {
                     continue;
                 }
 
-                int trXi = tr + ob->Xi[n];
-                int tcXj = tc + ob->Xj[n];
+                int trXi = tr + d_params_const.Xi[n];
+                int tcXj = tc + d_params_const.Xj[n];
 
                 if (trXi < 0 || tcXj < 0 || trXi >= BLOCK_DIM_Y+2 || tcXj >= BLOCK_DIM_X+2) {
                     continue;

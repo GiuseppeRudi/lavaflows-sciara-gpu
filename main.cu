@@ -75,7 +75,7 @@ __global__ void fused_copy_kernel(
 
 int main(int argc, char** argv) {
 
-    KernelMode mode = KernelMode::CFAMO;
+    KernelMode mode = KernelMode::CFAME;
     cudaSetDevice(1);
 
     Sciara* sciara ;
@@ -123,8 +123,6 @@ int main(int argc, char** argv) {
 
     if (mode == KernelMode::CFAME || mode == KernelMode::CFAMO) {
         CUDA_CHECK(cudaMallocManaged(&ob, sizeof(OutflowsBalanceParams)));
-        ob -> Xi = sciara->X->Xi;
-        ob -> Xj = sciara->X->Xj;
         ob -> Sz = sciara->substates->Sz;
         ob -> Sh = sciara->substates->Sh;
         ob -> ST = sciara->substates->ST;
@@ -133,8 +131,6 @@ int main(int argc, char** argv) {
         ob -> ST_next = sciara->substates->ST_next;
     } else {
         CUDA_CHECK(cudaMallocManaged(&o, sizeof(outFlowsParams)));
-        o -> Xi = sciara->X->Xi;
-        o -> Xj = sciara->X->Xj;
         o -> Sz = sciara->substates->Sz;
         o -> Sh = sciara->substates->Sh;
         o -> ST = sciara->substates->ST;
@@ -142,8 +138,6 @@ int main(int argc, char** argv) {
 
 
         cudaMallocManaged(&mb, sizeof(MassBalanceParams));
-        mb->Xi = sciara->X->Xi;
-        mb->Xj = sciara->X->Xj;
         mb->Sh = sciara->substates->Sh;
         mb->Sh_next = sciara->substates->Sh_next;
         mb->ST = sciara->substates->ST;
@@ -168,16 +162,13 @@ int main(int argc, char** argv) {
     size_t nbytes = sciara->domain->rows * sciara->domain->cols * sizeof(double);
     int dev = 0; 
 
-    // Setup per kernel copy fusion
     int totalElements = sciara->domain->rows * sciara->domain->cols;
     dim3 copyBlock(256);
     dim3 copyGrid((totalElements + copyBlock.x - 1) / copyBlock.x);
     
-    // Crea 4 stream per massimo overlapping
     cudaStream_t stream[4];
     for(int i = 0; i < 4; i++) cudaStreamCreate(&stream[i]);
     
-    // Host
     ConstantParams h_params;
     h_params.rows = sciara->domain->rows;
     h_params.cols = sciara->domain->cols;
@@ -196,6 +187,8 @@ int main(int argc, char** argv) {
     h_params.Pcv = sciara->parameters->Pcv;
     h_params.PTsol = sciara->parameters->PTsol;
     h_params.Pac = sciara->parameters->Pac;
+    memcpy(h_params.Xi, sciara->X->Xi, MOORE_NEIGHBORS * sizeof(int));
+    memcpy(h_params.Xj, sciara->X->Xj, MOORE_NEIGHBORS * sizeof(int));
 
 
     cudaMemcpyToSymbol(d_params_const, &h_params, sizeof(ConstantParams));

@@ -66,14 +66,14 @@ namespace tiled {
 
         for (int k = 0; k < MOORE_NEIGHBORS; k++) {
 
-            int ni = i + p->Xi[k];
-            int nj = j + p->Xj[k];
+            int ni = i + d_params_const.Xi[k];
+            int nj = j + d_params_const.Xj[k];
 
             // checks if the indexs exist in the global matrix 
             if (ni >= 0 && ni < r && nj >= 0 && nj < c) {
 
-                int ltr = tr + p->Xi[k]; // local rows 
-                int ltc = tc + p->Xj[k]; // local cols
+                int ltr = tr + d_params_const.Xi[k]; // local rows 
+                int ltc = tc + d_params_const.Xj[k]; // local cols
 
                 bool neighborInTile = (ltr >= 0 && ltr < TILE_Y && ltc >= 0 && ltc < TILE_X);
 
@@ -185,14 +185,14 @@ namespace tiled {
 
 
         for (int n = 1; n < MOORE_NEIGHBORS; ++n) {
-            int ni = i + mb->Xi[n];
-            int nj = j + mb->Xj[n];
+            int ni = i + d_params_const.Xi[n];
+            int nj = j + d_params_const.Xj[n];
 
             // check if the indexes are inside the global matrix
             if (ni < 0 || nj < 0 || ni >= r || nj >= c) continue;
 
-            int ltr = tr + mb->Xi[n]; // local rows 
-            int ltc = tc + mb->Xj[n]; // local cols
+            int ltr = tr + d_params_const.Xi[n]; // local rows 
+            int ltc = tc + d_params_const.Xj[n]; // local cols
 
             bool neighborInTile = (ltr >= 0 && ltr < TILE_Y && ltc >= 0 && ltc < TILE_X);
 

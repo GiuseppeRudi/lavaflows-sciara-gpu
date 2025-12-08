@@ -53,8 +53,8 @@ namespace global {
             sz0 = GET(p->Sz, c, i, j);
 
             for (int k = 0; k < MOORE_NEIGHBORS; k++) {
-                int ni = (int)i + p->Xi[k];
-                int nj = (int)j + p->Xj[k];
+                int ni = (int)i + d_params_const.Xi[k];
+                int nj = (int)j + d_params_const.Xj[k];
                 if (ni >= 0 && ni < (int)r && nj >= 0 && nj < (int)c) {
                     sz = GET(p->Sz, c, ni, nj);
                     h[k] = GET(p->Sh, c, ni, nj);
@@ -142,8 +142,8 @@ namespace global {
         // }
 
         for (int n = 1; n < MOORE_NEIGHBORS; ++n) {
-            int ni = i + mb->Xi[n];
-            int nj = j + mb->Xj[n];
+            int ni = i + d_params_const.Xi[n];
+            int nj = j + d_params_const.Xj[n];
 
             if (ni < 0 || nj < 0 || ni >= r || nj >= c) {
                 continue;

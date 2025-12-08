@@ -1,8 +1,6 @@
 #pragma once
 
 struct MassBalanceParams {
-    int *Xi;
-    int *Xj;
     double *Sh;
     double *Sh_next;
     double *ST;
