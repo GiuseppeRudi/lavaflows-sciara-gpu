@@ -33,7 +33,7 @@ using namespace std;
 
 int main(int argc, char** argv) {
 
-    KernelMode mode = KernelMode::GLOBAL;
+    KernelMode mode = KernelMode::CFAME;
     printf("=== %s MODE ===\n",toString(mode));
     cudaSetDevice(1);
 
@@ -42,7 +42,7 @@ int main(int argc, char** argv) {
 
     dim3 blockSize(BLOCK_DIM_X, BLOCK_DIM_Y);
     dim3 gridSize(GRID_SIZE_X, GRID_SIZE_Y);
-    dim3 blockSizeCfa(TILE_Y_HALO, TILE_X_HALO);
+    dim3 blockSizeCfa(TILE_X_HALO, TILE_Y_HALO);
 
     int max_steps = atoi(argv[MAX_STEPS_ID]);
     int reduceInterval = atoi(argv[REDUCE_INTERVL_ID]);
@@ -232,9 +232,9 @@ int main(int argc, char** argv) {
         
         total_current_lava = reduce_kernel(sciara->substates->Sh, sciara->domain->rows, sciara->domain->cols);
         
-        std::cout << "=== Simulation Step " << sciara->simulation->step << " ===\n";
-        printf("Elapsed time [s]: %lf\n", static_cast<double>(timer.getTimeMilliseconds()) / 1000.0);
-        printf("Current lava [m]: %lf\n", total_current_lava);
+        //std::cout << "=== Simulation Step " << sciara->simulation->step << " ===\n";
+        //printf("Elapsed time [s]: %lf\n", static_cast<double>(timer.getTimeMilliseconds()) / 1000.0);
+        //printf("Current lava [m]: %lf\n", total_current_lava);
         
         bool condition1 = (max_steps > 0 && sciara->simulation->step < max_steps);
         bool condition2 = (*sciara->simulation->elapsed_time <= sciara->simulation->effusion_duration);
@@ -245,7 +245,7 @@ int main(int argc, char** argv) {
     
     cudaDeviceSynchronize();
     
-    std::cout << "Simulation completed at step " << sciara->simulation->step << "\n";
+    //std::cout << "Simulation completed at step " << sciara->simulation->step << "\n";
     printf("Final elapsed time [s]: %lf\n",  static_cast<double>(timer.getTimeMilliseconds()) / 1000.0);
 
     cudaGraphExecDestroy(graphExec);
@@ -255,7 +255,7 @@ int main(int argc, char** argv) {
     printf("Saving output to %s...\n", argv[OUTPUT_PATH_ID]);
     saveConfiguration(argv[OUTPUT_PATH_ID], sciara);
 
-    printf("Releasing memory...\n");
+    //printf("Releasing memory...\n");
     finalize(sciara);
     
     return 0;

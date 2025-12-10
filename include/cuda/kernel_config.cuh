@@ -11,8 +11,8 @@ const int GRID_SIZE_X = ceil((float)COLS / BLOCK_DIM_X);
 const int GRID_SIZE_Y = ceil((float)ROWS / BLOCK_DIM_Y);
 
 // Dimensioni tile standard
-constexpr int TILE_X = 16;
-constexpr int TILE_Y = 16;
+constexpr int TILE_X = BLOCK_DIM_X;
+constexpr int TILE_Y = BLOCK_DIM_Y;
 
 // Per il kernel con ghost/halo
 constexpr int HALO = 1;

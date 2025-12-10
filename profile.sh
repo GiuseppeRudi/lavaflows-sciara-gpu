@@ -1,26 +1,16 @@
 #!/bin/sh
 
-# Eseguibile da profilare (compilato in build/)
 prog="./build/sciara_cuda"
 
-# Controllo veloce che esista ed è eseguibile
 if [ ! -x "$prog" ]; then
   echo "Errore: eseguibile $prog non trovato o non eseguibile"
   exit 1
 fi
 
-# 1) Profilazione FLOPs e transactions -> log_flops_transactions.csv
-nvprof --metrics flop_count_dp --metrics flop_count_sp --metrics flop_count_hp \
-  --metrics gld_transactions --metrics gst_transactions \
-  --metrics atomic_transactions \
-  --metrics local_load_transactions --metrics local_store_transactions \
-  --metrics shared_load_transactions --metrics shared_store_transactions \
-  --metrics l2_read_transactions --metrics l2_write_transactions \
-  --metrics dram_read_transactions --metrics dram_write_transactions \
-  "$prog" "$@"
+METRICS_LIST="flop_count_dp,flop_count_sp,flop_count_hp,gld_transactions,gst_transactions,atomic_transactions,local_load_transactions,local_store_transactions,shared_load_transactions,shared_store_transactions,l2_read_transactions,l2_write_transactions,dram_read_transactions,dram_write_transactions"
 
-# 2) Profilazione tempi GPU -> log_elapsed_times.csv
-nvprof "$prog" "$@"
+nvprof --csv --log-file log_flops_transactions.csv --metrics "$METRICS_LIST" "$prog" "$@"
+nvprof --csv --log-file log_elapsed_times.csv "$prog" "$@"
 
 echo "Profiled flops and transactions written to log_flops_transactions.csv"
 echo "Profiled elapsed times written to log_elapsed_times.csv"

@@ -30,7 +30,7 @@ namespace cfame {
 
         double initial_h = GET(ob->Sh, c, i, j);
         double initial_t = GET(ob->ST, c, i, j);
-        
+
         if (initial_h > 0) {
             bool eliminated[MOORE_NEIGHBORS];
             double z[MOORE_NEIGHBORS];
@@ -128,7 +128,7 @@ namespace cfame {
                 int trXi = tr + d_params_const.Xi[n];
                 int tcXj = tc + d_params_const.Xj[n];
 
-                if (trXi < 0 || tcXj < 0 || trXi >= BLOCK_DIM_Y+2 || tcXj >= BLOCK_DIM_X+2) continue;
+                if (trXi < 0 || tcXj < 0 || trXi >= TILE_Y_HALO || tcXj >= TILE_X_HALO) continue;
                 
                 neigh_t = GET(ob->ST, c, ni, nj);
 
