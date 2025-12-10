@@ -29,8 +29,7 @@ namespace cfamo {
 
         __syncthreads();
         
-        if (i < 0 or i >= r or j < 0 or j >= c)
-            return;
+        if (i < 0 or i >= r or j < 0 or j >= c) return;
 
         double initial_t = GET(ob->ST, c, i, j);
         double initial_h = GET(ob->Sh, c, i, j);
@@ -47,8 +46,7 @@ namespace cfamo {
         int counter = 0 ;
     
         if (has_lava) {
-            
-           rr = pow(10, d_params_const._a + d_params_const._b * initial_t);
+            rr = pow(10, d_params_const._a + d_params_const._b * initial_t);
             hc = pow(10, d_params_const._c + d_params_const._d * initial_t);
             sz0 = GET(ob->Sz, c, i, j);
             
@@ -59,16 +57,14 @@ namespace cfamo {
                 int ni = i + d_params_const.Xi[k];
                 int nj = j + d_params_const.Xj[k];
                 if (ni >= 0 && ni < r && nj >= 0 && nj < c) {
-                    double sz = GET(ob->Sz, c, ni, nj);
+                    sz = GET(ob->Sz, c, ni, nj);
                     h[k] = GET(ob->Sh, c, ni, nj);
                     
-                    if (k < VON_NEUMANN_NEIGHBORS) 
-                        z[k] = sz;
-                    else 
-                        z[k] = sz0 - (sz0 - sz) / sqrt(2.0);
+                    if (k < VON_NEUMANN_NEIGHBORS) z[k] = sz;
+                    else z[k] = sz0 - (sz0 - sz) / sqrt(2.0);
                 } else {
-                    h[k] = 0.0;
-                    z[k] = sz0;
+                    z[k] = -1;
+                    h[k] = -1;
                 }
             }
             
@@ -117,9 +113,7 @@ namespace cfamo {
             int tj_n = threadIdx.x + d_params_const.Xj[n];
             
             if (has_lava) {
-                if (ti_n >= 0 && ti_n < blockDim.y && 
-                    tj_n >= 0 && tj_n < blockDim.x) {
-                    
+                if (ti_n >= 0 && ti_n < blockDim.y && tj_n >= 0 && tj_n < blockDim.x) {
                     if (!eliminated[n] && h[0] > hc * cos(theta[n])) {
                         double f_out = rr * (avg - H[n]);
                         f_out_sum += f_out;
@@ -144,9 +138,9 @@ namespace cfamo {
             t_next += (t_shared[tr][tc]) - (f_out_sum * initial_t);
 
             if (h_next > 0.0) {
-                    t_next /= h_next;
-                    SET(ob->ST_next, c, i, j, t_next);
-                    SET(ob->Sh_next, c, i, j, h_next);
+                t_next /= h_next;
+                SET(ob->ST_next, c, i, j, t_next);
+                SET(ob->Sh_next, c, i, j, h_next);
             }       
         } 
     }

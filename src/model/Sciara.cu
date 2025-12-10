@@ -4,40 +4,22 @@
 #include "../../include/core/constants.h"
 #include <cuda_runtime.h>  
 
-void allocateSubstates(Sciara *sciara)
-{
+void allocateSubstates(Sciara *sciara) {
     const size_t nCells = (size_t)sciara->domain->rows * sciara->domain->cols;
     const size_t nMf    = nCells * NUMBER_OF_OUTFLOWS;
 
     CUDA_CHECK(cudaMallocManaged(&sciara->substates->Sz,       nCells * sizeof(double)));
     CUDA_CHECK(cudaMallocManaged(&sciara->substates->Sz_next,  nCells * sizeof(double)));
-
     CUDA_CHECK(cudaMallocManaged(&sciara->substates->Sh,       nCells * sizeof(double)));
     CUDA_CHECK(cudaMallocManaged(&sciara->substates->Sh_next,  nCells * sizeof(double)));
     CUDA_CHECK(cudaMallocManaged(&sciara->substates->ST,       nCells * sizeof(double)));
     CUDA_CHECK(cudaMallocManaged(&sciara->substates->ST_next,  nCells * sizeof(double)));
-
     CUDA_CHECK(cudaMallocManaged(&sciara->substates->Mf,       nMf    * sizeof(double)));
-    // cudaMallocManaged(&sciara->substates->Mv, nCells * sizeof(int));
-
     CUDA_CHECK(cudaMallocManaged(&sciara->substates->Mb,       nCells * sizeof(bool)));
     CUDA_CHECK(cudaMallocManaged(&sciara->substates->Mhs,      nCells * sizeof(double)));
-
-
-//   sciara->substates->Sz       = new (std::nothrow) double[sciara->domain->rows*sciara->domain->cols];
-//   sciara->substates->Sz_next  = new (std::nothrow) double[sciara->domain->rows*sciara->domain->cols];
-// 	sciara->substates->Sh       = new (std::nothrow) double[sciara->domain->rows*sciara->domain->cols];
-//   sciara->substates->Sh_next  = new (std::nothrow) double[sciara->domain->rows*sciara->domain->cols];
-// 	sciara->substates->ST       = new (std::nothrow) double[sciara->domain->rows*sciara->domain->cols];
-//   sciara->substates->ST_next  = new (std::nothrow) double[sciara->domain->rows*sciara->domain->cols];
-// 	sciara->substates->Mf       = new (std::nothrow) double[sciara->domain->rows*sciara->domain->cols*NUMBER_OF_OUTFLOWS];
-// //sciara->substates->Mv       = new (std::nothrow)    int[sciara->domain->rows*sciara->domain->cols];
-// 	sciara->substates->Mb       = new (std::nothrow)   bool[sciara->domain->rows*sciara->domain->cols];
-// 	sciara->substates->Mhs      = new (std::nothrow) double[sciara->domain->rows*sciara->domain->cols];
 }
 
-void deallocateSubstates(Sciara *sciara)
-{
+void deallocateSubstates(Sciara *sciara) {
     if (sciara->substates->Sz)       cudaFree(sciara->substates->Sz);
     if (sciara->substates->Sz_next)  cudaFree(sciara->substates->Sz_next);
     if (sciara->substates->Sh)       cudaFree(sciara->substates->Sh);
@@ -45,40 +27,23 @@ void deallocateSubstates(Sciara *sciara)
     if (sciara->substates->ST)       cudaFree(sciara->substates->ST);
     if (sciara->substates->ST_next)  cudaFree(sciara->substates->ST_next);
     if (sciara->substates->Mf)       cudaFree(sciara->substates->Mf);
-    // if (sciara->substates->Mv)    cudaFree(sciara->substates->Mv);
     if (sciara->substates->Mb)       cudaFree(sciara->substates->Mb);
     if (sciara->substates->Mhs)      cudaFree(sciara->substates->Mhs);
-
-//   if(sciara->substates->Sz)       delete[] sciara->substates->Sz;
-//   if(sciara->substates->Sz_next)  delete[] sciara->substates->Sz_next;
-// 	if(sciara->substates->Sh)       delete[] sciara->substates->Sh;
-//   if(sciara->substates->Sh_next)  delete[] sciara->substates->Sh_next;
-// 	if(sciara->substates->ST)       delete[] sciara->substates->ST;
-//   if(sciara->substates->ST_next)  delete[] sciara->substates->ST_next;
-// 	if(sciara->substates->Mf)       delete[] sciara->substates->Mf;
-// //if(sciara->substates->Mv)       delete[] sciara->substates->Mv;
-// 	if(sciara->substates->Mb)       delete[] sciara->substates->Mb;
-// 	if(sciara->substates->Mhs)      delete[] sciara->substates->Mhs;
-
 }
 
-void evaluatePowerLawParams(double PTvent, double PTsol, double value_sol, double value_vent, double &k1, double &k2)
-{
+void evaluatePowerLawParams(double PTvent, double PTsol, double value_sol, double value_vent, double &k1, double &k2) {
 	k2 = ( log10(value_vent) - log10(value_sol) ) / (PTvent - PTsol) ;
 	k1 = log10(value_sol) - k2*(PTsol);
 }
 
-void simulationInitialize(Sciara* sciara)
-{
+void simulationInitialize(Sciara* sciara) {
   // declarations
   unsigned int maximum_number_of_emissions = 0;
 
   // reset the AC step
-  
   sciara->simulation->step = 0;
   *(sciara->simulation->elapsed_time) = 0.0;  
   *(sciara->simulation->total_emitted_lava) = 0.0; 
-
 
   // determine maximum number of steps
   for (unsigned int i = 0; i < sciara->simulation->emission_rate.size(); i++)
@@ -108,8 +73,7 @@ void simulationInitialize(Sciara* sciara)
 }
 
 
-void init(Sciara*& sciara)
-{
+void init(Sciara*& sciara) {
 
   sciara = new Sciara;
   sciara->domain = new Domain;
@@ -125,8 +89,7 @@ void init(Sciara*& sciara)
 
 }
 
-void finalize(Sciara*& sciara)
-{
+void finalize(Sciara*& sciara) {
   deallocateSubstates(sciara);
   delete sciara->domain;
   delete sciara->X;
@@ -137,8 +100,7 @@ void finalize(Sciara*& sciara)
   sciara = NULL;
 }
 
-void makeBorder(Sciara *sciara) 
-{
+void makeBorder(Sciara *sciara)  {
 	int j, i;
 
   // first row

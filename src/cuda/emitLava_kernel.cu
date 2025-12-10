@@ -22,7 +22,6 @@ void emitLava_kernel(LavaEmitParams *p) {
     double th = v.thickness(*p->elapsed_time, d_params_const.Pclock, 
                             (unsigned int)d_params_const.emission_time, d_params_const.Pac);
 
-            
     double new_h = old_h + th;
 
     SET(p->Sh_next, c, i, j, new_h);

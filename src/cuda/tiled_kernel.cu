@@ -11,26 +11,20 @@
 using namespace std;
 
 namespace tiled {
-
-    // outflows passed to pointer because it's a big struct
     __global__ void compute_outflows( const outFlowsParams* __restrict__ p) {
 
-        // local index 
         int tc = threadIdx.x;
         int tr = threadIdx.y;
 
-        // rows and cols
         int c = d_params_const.cols;
         int r = d_params_const.rows;
 
-        // central cell
         int i = blockIdx.y * TILE_Y + tr;
         int j = blockIdx.x * TILE_X + tc;
 
         __shared__ double SzTiled[TILE_Y][TILE_X];
         __shared__ double ShTiled[TILE_Y][TILE_X];
 
-        // boundary conditions
         bool inDomain = (i < r && j < c);
 
         if (inDomain) {
@@ -41,20 +35,19 @@ namespace tiled {
         __syncthreads();
 
         if (!inDomain) return;
-        if(ShTiled[tr][tc]<=0 ) return;
+
+        if(ShTiled[tr][tc]<=0) return;
 
         bool eliminated[MOORE_NEIGHBORS];
         double z[MOORE_NEIGHBORS];
         double h[MOORE_NEIGHBORS];
         double H[MOORE_NEIGHBORS];
         double theta[MOORE_NEIGHBORS];
-        double w[MOORE_NEIGHBORS];
-        double Pr[MOORE_NEIGHBORS];
         bool loop;
         int counter;
         double sz0, sz, T, avg, rr, hc;
 
-                T = GET(p->ST, c, i, j);
+        T = GET(p->ST, c, i, j);
         rr = pow(10, d_params_const._a + d_params_const._b * T);
         hc = pow(10, d_params_const._c + d_params_const._d * T);
 
@@ -73,7 +66,6 @@ namespace tiled {
                 bool neighborInTile = (ltr >= 0 && ltr < TILE_Y && ltc >= 0 && ltc < TILE_X);
 
                 if(!neighborInTile){
-                    
                     sz = GET(p->Sz, c, ni, nj);
                     h[k] = GET(p->Sh, c, ni, nj);
                 }
@@ -84,10 +76,10 @@ namespace tiled {
 
                 if (k < VON_NEUMANN_NEIGHBORS) z[k] = sz;
                 else z[k] = sz0 - (sz0 - sz) / sqrt(2.0);
+            } else {
+                z[k] = -1;
+                h[k] = -1;
             }
-
-            w[k] = d_params_const.Pc;
-            Pr[k] = rr;
         }
 
 
@@ -96,9 +88,9 @@ namespace tiled {
         eliminated[0] = false;
 
         for (int k = 1; k < MOORE_NEIGHBORS; k++) {
-            if (z[0] + h[0] > z[k] + h[k]) {
+            if (z[0] + h[0] > z[k] + h[k] && z[k]!=-1 && h[k]!=-1) {
                 H[k] = z[k] + h[k];
-                theta[k] = atan(((z[0] + h[0]) - (z[k] + h[k])) / w[k]);
+                theta[k] = atan(((z[0] + h[0]) - (z[k] + h[k])) / d_params_const.Pc);
                 eliminated[k] = false;
             }
             else eliminated[k] = true;
@@ -129,36 +121,30 @@ namespace tiled {
 
         for (int k = 1; k < MOORE_NEIGHBORS; k++) {
             if (!eliminated[k] && h[0] > hc * cos(theta[k])) {
-                BUF_SET(p->Mf, r, c, k - 1, i, j, Pr[k] * (avg - H[k]));
+                BUF_SET(p->Mf, r, c, k - 1, i, j, rr * (avg - H[k]));
             } else BUF_SET(p->Mf, r, c, k - 1, i, j, 0.0);
         }
     }
 
     __global__ void mass_balance( const MassBalanceParams* __restrict__ mb) {
 
-        // local index 
         int tc = threadIdx.x;
         int tr = threadIdx.y;
 
-        // rows and cols
         int c = d_params_const.cols;
         int r = d_params_const.rows;
 
-        // central cell
         int i = blockIdx.y * TILE_Y + tr;
         int j = blockIdx.x * TILE_X + tc;
 
         __shared__ double StTiled[TILE_Y][TILE_X];
         __shared__ double MfTiled[NUMBER_OF_OUTFLOWS][TILE_Y][TILE_X];
 
-
         bool inDomain = (i < r && j < c);
 
         if (inDomain) {
             StTiled[tr][tc] = GET(mb->ST, c, i, j);
-            for (int k = 0; k < NUMBER_OF_OUTFLOWS; ++k) {
-                MfTiled[k][tr][tc] = BUF_GET(mb->Mf, r, c, k, i, j);
-            }
+            for (int k = 0; k < NUMBER_OF_OUTFLOWS; ++k) MfTiled[k][tr][tc] = BUF_GET(mb->Mf, r, c, k, i, j);
         } 
         __syncthreads();
 
@@ -186,7 +172,6 @@ namespace tiled {
 
             bool neighborInTile = (ltr >= 0 && ltr < TILE_Y && ltc >= 0 && ltc < TILE_X);
 
-
             if(!neighborInTile){
                 neigh_t = GET(mb->ST, c, ni, nj);
                 inFlow  = BUF_GET(mb->Mf, r, c, inflowsIndices[n - 1], ni, nj);
@@ -196,7 +181,6 @@ namespace tiled {
                 inFlow  = MfTiled[inflowsIndices[n-1]][ltr][ltc];
             }
             outFlow = MfTiled[n-1][tr][tc];
-
 
             h_next += inFlow - outFlow;
             t_next += (inFlow * neigh_t - outFlow * initial_t);

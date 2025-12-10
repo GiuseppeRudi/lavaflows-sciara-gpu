@@ -26,8 +26,6 @@ namespace global {
             double h[MOORE_NEIGHBORS];
             double H[MOORE_NEIGHBORS];
             double theta[MOORE_NEIGHBORS];
-            double w[MOORE_NEIGHBORS];
-            double Pr[MOORE_NEIGHBORS];
             bool loop;
             int counter;
             double sz0, sz, T, avg, rr, hc;
@@ -40,18 +38,18 @@ namespace global {
             sz0 = GET(p->Sz, c, i, j);
 
             for (int k = 0; k < MOORE_NEIGHBORS; k++) {
-                int ni = (int)i + d_params_const.Xi[k];
-                int nj = (int)j + d_params_const.Xj[k];
-                if (ni >= 0 && ni < (int)r && nj >= 0 && nj < (int)c) {
+                int ni = i + d_params_const.Xi[k];
+                int nj = j + d_params_const.Xj[k];
+                if (ni >= 0 && ni < r && nj >= 0 && nj < c) {
                     sz = GET(p->Sz, c, ni, nj);
                     h[k] = GET(p->Sh, c, ni, nj);
 
                     if (k < VON_NEUMANN_NEIGHBORS) z[k] = sz;
                     else z[k] = sz0 - (sz0 - sz) / sqrt(2.0);
-                } 
-
-                w[k] = d_params_const.Pc;
-                Pr[k] = rr;
+                } else {
+                   z[k] = -1;
+                   h[k] = -1;
+                }
             }
 
             H[0] = z[0];
@@ -59,9 +57,9 @@ namespace global {
             eliminated[0] = false;
 
             for (int k = 1; k < MOORE_NEIGHBORS; k++) {
-                if (z[0] + h[0] > z[k] + h[k]) {
+                if (z[0] + h[0] > z[k] + h[k] && z[k]!=-1 && h[k]!=-1) {
                     H[k] = z[k] + h[k];
-                    theta[k] = atan(((z[0] + h[0]) - (z[k] + h[k])) / w[k]);
+                    theta[k] = atan(((z[0] + h[0]) - (z[k] + h[k])) / d_params_const.Pc);
                     eliminated[k] = false;
                 }
                 else eliminated[k] = true;
@@ -92,7 +90,7 @@ namespace global {
 
             for (int k = 1; k < MOORE_NEIGHBORS; k++) {
                 if (!eliminated[k] && h[0] > hc * cos(theta[k])) {
-                    BUF_SET(p->Mf, r, c, k - 1, i, j, Pr[k] * (avg - H[k]));
+                    BUF_SET(p->Mf, r, c, k - 1, i, j, rr * (avg - H[k]));
                 } else BUF_SET(p->Mf, r, c, k - 1, i, j, 0.0);
             }
         }
@@ -123,7 +121,6 @@ namespace global {
             int nj = j + d_params_const.Xj[n];
 
             if (ni < 0 || nj < 0 || ni >= r || nj >= c)  continue;
-
 
             neigh_t = GET(mb->ST, c, ni, nj);
 

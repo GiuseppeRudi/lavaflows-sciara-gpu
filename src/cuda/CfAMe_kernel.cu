@@ -24,28 +24,25 @@ namespace cfame {
 
         __shared__ double f_shared[NUMBER_OF_OUTFLOWS][TILE_Y_HALO][TILE_X_HALO];
 
-        for(int n = 0; n < NUMBER_OF_OUTFLOWS; ++n) {
-            f_shared[n][tr][tc] = 0.0;
-        }
+        for(int n = 0; n < NUMBER_OF_OUTFLOWS; ++n) f_shared[n][tr][tc] = 0.0;
         
-        if (i < 0 or i >= r or j < 0 or j >= c)
-            return;
+        if (i < 0 or i >= r or j < 0 or j >= c) return;
+
+        double initial_h = GET(ob->Sh, c, i, j);
+        double initial_t = GET(ob->ST, c, i, j);
         
-        if (GET(ob->Sh, c, i, j) > 0) {
+        if (initial_h > 0) {
             bool eliminated[MOORE_NEIGHBORS];
             double z[MOORE_NEIGHBORS];
             double h[MOORE_NEIGHBORS];
             double H[MOORE_NEIGHBORS];
             double theta[MOORE_NEIGHBORS];
-            double w[MOORE_NEIGHBORS];
-            double Pr[MOORE_NEIGHBORS];
             bool loop;
             int counter;
-            double sz0, sz, T, avg, rr, hc;
+            double sz0, sz, avg, rr, hc;
 
-            T = GET(ob->ST, c, i, j);
-            rr = pow(10, d_params_const._a + d_params_const._b * T);
-            hc = pow(10, d_params_const._c + d_params_const._d * T);
+            rr = pow(10, d_params_const._a + d_params_const._b * initial_t);
+            hc = pow(10, d_params_const._c + d_params_const._d * initial_t);
             sz0 = GET(ob->Sz, c, i, j);
 
             for (int k = 0; k < MOORE_NEIGHBORS; k++) {
@@ -57,14 +54,10 @@ namespace cfame {
 
                     if (k < VON_NEUMANN_NEIGHBORS) z[k] = sz;
                     else z[k] = sz0 - (sz0 - sz) / sqrt(2.0);
+                } else {
+                    z[k] = -1;
+                    h[k] = -1;
                 }
-                //else {
-                //    z[k] = -1;
-                //    h[k] = -1;
-                // }
-
-                w[k] = d_params_const.Pc;
-                Pr[k] = rr;
             }
 
             H[0] = z[0];
@@ -72,9 +65,9 @@ namespace cfame {
             eliminated[0] = false;
 
             for (int k = 1; k < MOORE_NEIGHBORS; k++) {
-                if (z[0] + h[0] > z[k] + h[k]) { //  && z[k]!=-1 && h[k]!=-1
+                if (z[0] + h[0] > z[k] + h[k] && z[k]!=-1 && h[k]!=-1) {
                     H[k] = z[k] + h[k];
-                    theta[k] = atan(((z[0] + h[0]) - (z[k] + h[k])) / w[k]);
+                    theta[k] = atan(((z[0] + h[0]) - (z[k] + h[k])) / d_params_const.Pc);
                     eliminated[k] = false;
                 }
                 else eliminated[k] = true;
@@ -107,12 +100,10 @@ namespace cfame {
             double f_out = 0.0;
             for (int k = 1; k < MOORE_NEIGHBORS; k++) {
                 if (!eliminated[k] && h[0] > hc * cos(theta[k])) {
-                    f_out = Pr[k] * (avg - H[k]);
+                    f_out = rr * (avg - H[k]);
                     f_shared[k-1][tr][tc] = f_out;
                 }
-                else {
-                    f_shared[k-1][tr][tc] = 0.0;
-                }
+                else f_shared[k-1][tr][tc] = 0.0;
             }
         }
 
@@ -125,9 +116,6 @@ namespace cfame {
             double outFlow;
             double neigh_t;
 
-            double initial_h = GET(ob->Sh, c, i, j);
-            double initial_t = GET(ob->ST, c, i, j);
-
             double h_next = initial_h;
             double t_next = initial_h * initial_t;
             for (int n = 1; n < MOORE_NEIGHBORS; ++n) {
@@ -135,19 +123,14 @@ namespace cfame {
                 int ni = i + d_params_const.Xi[n];
                 int nj = j + d_params_const.Xj[n];
 
-                if (ni < 0 || nj < 0 || ni >= r || nj >= c) {
-                    continue;
-                }
+                if (ni < 0 || nj < 0 || ni >= r || nj >= c) continue;
 
                 int trXi = tr + d_params_const.Xi[n];
                 int tcXj = tc + d_params_const.Xj[n];
 
-                if (trXi < 0 || tcXj < 0 || trXi >= BLOCK_DIM_Y+2 || tcXj >= BLOCK_DIM_X+2) {
-                    continue;
-                }
+                if (trXi < 0 || tcXj < 0 || trXi >= BLOCK_DIM_Y+2 || tcXj >= BLOCK_DIM_X+2) continue;
                 
                 neigh_t = GET(ob->ST, c, ni, nj);
-
 
                 inFlow = f_shared[inflowsIndices[n - 1]][trXi][tcXj];
                 outFlow = f_shared[n-1][tr][tc];
@@ -162,8 +145,6 @@ namespace cfame {
                 SET(ob->Sh_next, c, i, j, h_next);
             }
         }
-  
     }
-
 }
 

@@ -33,7 +33,7 @@ using namespace std;
 
 int main(int argc, char** argv) {
 
-    KernelMode mode = KernelMode::CFAMO;
+    KernelMode mode = KernelMode::GLOBAL;
     printf("=== %s MODE ===\n",toString(mode));
     cudaSetDevice(1);
 
@@ -93,7 +93,6 @@ int main(int argc, char** argv) {
         o -> ST = sciara->substates->ST;
         o -> Mf = sciara->substates->Mf;
 
-
         cudaMallocManaged(&mb, sizeof(MassBalanceParams));
         mb->Sh = sciara->substates->Sh;
         mb->Sh_next = sciara->substates->Sh_next;
@@ -114,14 +113,12 @@ int main(int argc, char** argv) {
     ts->Mhs     = sciara->substates->Mhs;
     ts->Mb      = sciara->substates->Mb;
 
-    util::Timer timer;
-
     size_t nbytes = sciara->domain->rows * sciara->domain->cols * sizeof(double);
-    int dev = 0; 
+    int dev = 1; 
 
     int totalElements = sciara->domain->rows * sciara->domain->cols;
-    dim3 copyBlock(256);
-    dim3 copyGrid((totalElements + copyBlock.x - 1) / copyBlock.x);
+    dim3 copyBlock(BLOCK_DIM_X*BLOCK_DIM_Y);
+    dim3 copyGrid(GRID_SIZE_X*GRID_SIZE_Y);
     
     cudaStream_t stream[4];
     for(int i = 0; i < 4; i++) cudaStreamCreate(&stream[i]);
@@ -144,9 +141,9 @@ int main(int argc, char** argv) {
     h_params.Pcv = sciara->parameters->Pcv;
     h_params.PTsol = sciara->parameters->PTsol;
     h_params.Pac = sciara->parameters->Pac;
+
     memcpy(h_params.Xi, sciara->X->Xi, MOORE_NEIGHBORS * sizeof(int));
     memcpy(h_params.Xj, sciara->X->Xj, MOORE_NEIGHBORS * sizeof(int));
-
 
     cudaMemcpyToSymbol(d_params_const, &h_params, sizeof(ConstantParams));
 
@@ -221,30 +218,27 @@ int main(int argc, char** argv) {
     total_current_lava = -1;
     bool should_continue = true;
     int batch_size = 1000; 
+
+    util::Timer timer;
     
     while (should_continue) {
         
         int iterations_to_run = batch_size;
         sciara->simulation->step+=iterations_to_run;
         
-        for (int i = 0; i < iterations_to_run; i++) {
-            cudaGraphLaunch(graphExec, mainStream);
-        }
+        for (int i = 0; i < iterations_to_run; i++) cudaGraphLaunch(graphExec, mainStream);
         
         cudaStreamSynchronize(mainStream);
         
-
         total_current_lava = reduce_kernel(sciara->substates->Sh, sciara->domain->rows, sciara->domain->cols);
         
         std::cout << "=== Simulation Step " << sciara->simulation->step << " ===\n";
-        printf("Elapsed time [s]: %lf\n", 
-            static_cast<double>(timer.getTimeMilliseconds()) / 1000.0);
+        printf("Elapsed time [s]: %lf\n", static_cast<double>(timer.getTimeMilliseconds()) / 1000.0);
         printf("Current lava [m]: %lf\n", total_current_lava);
         
         bool condition1 = (max_steps > 0 && sciara->simulation->step < max_steps);
         bool condition2 = (*sciara->simulation->elapsed_time <= sciara->simulation->effusion_duration);
         bool condition3 = (total_current_lava == -1 || total_current_lava > thickness_threshold);
-        
         
         should_continue = (condition1 || condition2 || condition3);
     }
@@ -253,11 +247,16 @@ int main(int argc, char** argv) {
     
     std::cout << "Simulation completed at step " << sciara->simulation->step << "\n";
     printf("Final elapsed time [s]: %lf\n",  static_cast<double>(timer.getTimeMilliseconds()) / 1000.0);
-    
-    // Cleanup
+
     cudaGraphExecDestroy(graphExec);
     cudaStreamDestroy(mainStream);
     cudaFreeHost(h_current_lava_pinned);
+
+    printf("Saving output to %s...\n", argv[OUTPUT_PATH_ID]);
+    saveConfiguration(argv[OUTPUT_PATH_ID], sciara);
+
+    printf("Releasing memory...\n");
+    finalize(sciara);
     
     return 0;
 }
