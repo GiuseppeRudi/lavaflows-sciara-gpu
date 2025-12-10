@@ -13,31 +13,20 @@ namespace cfame {
 
     __global__ void outFlows_balance( const OutflowsBalanceParams* __restrict__ ob) {
 
-        dim3 chunkDim(blockDim.x-2, blockDim.y-2,1);
-
-
-        // local index 
         int tc = threadIdx.x;
         int tr = threadIdx.y;
 
-        // rows and cols
         int c = d_params_const.cols;
         int r = d_params_const.rows;
 
-        // central cell
-        int i = blockIdx.y * chunkDim.y + tr-1;
-        int j = blockIdx.x * chunkDim.x + tc-1;
-
-        // extern __shared__ uint8_t S[];
-        // double* f_shared = (double*) S;
+        int i = blockIdx.y * TILE_Y + tr-1;
+        int j = blockIdx.x * TILE_X + tc-1;
 
         __shared__ double f_shared[NUMBER_OF_OUTFLOWS][TILE_Y_HALO][TILE_X_HALO];
 
         for(int n = 0; n < NUMBER_OF_OUTFLOWS; ++n) {
             f_shared[n][tr][tc] = 0.0;
         }
-
-            //BUF_SET(f_shared,  BLOCK_DIM_Y,  BLOCK_DIM_X, n, tr, tc, 0.0);
         
         if (i < 0 or i >= r or j < 0 or j >= c)
             return;
@@ -69,12 +58,10 @@ namespace cfame {
                     if (k < VON_NEUMANN_NEIGHBORS) z[k] = sz;
                     else z[k] = sz0 - (sz0 - sz) / sqrt(2.0);
                 }
-                // else {
-                //     sz = -1;
-                //     z[k] = sz;
-                //     h[k] = -1;
-                // }
-
+                else {
+                    z[k] = -1;
+                    h[k] = -1;
+                }
                 w[k] = d_params_const.Pc;
                 Pr[k] = rr;
             }
@@ -120,13 +107,7 @@ namespace cfame {
             for (int k = 1; k < MOORE_NEIGHBORS; k++) {
                 if (!eliminated[k] && h[0] > hc * cos(theta[k])) {
                     f_out = Pr[k] * (avg - H[k]);
-                    // f_shared[k-1][tr][tc] = f_out;
-
-                    // double sh_next = f_shared[k-1][tr][tc];
                     f_shared[k-1][tr][tc] = f_out;
-                    // double sh_next_shared_prev = BUF_GET(sh_next_shared, blockDim.y, blockDim.x, k - 1, tr, tc);
-                    // BUF_SET(sh_next_shared, blockDim.y, blockDim.x, k - 1, tr, tc, sh_next_shared_prev + f_out);
-
                 }
                 else {
                     f_shared[k-1][tr][tc] = 0.0;
@@ -136,7 +117,7 @@ namespace cfame {
 
         __syncthreads();
 
-        if(tr > 0 and tr < chunkDim.y + 1 and  tc > 0 and tc < chunkDim.x + 1){
+        if(tr > 0 and tr < TILE_Y + 1 and  tc > 0 and tc < TILE_X + 1){
 
             const int inflowsIndices[NUMBER_OF_OUTFLOWS] = {3, 2, 1, 0, 6, 7, 4, 5};
             double inFlow;
@@ -149,6 +130,7 @@ namespace cfame {
             double h_next = initial_h;
             double t_next = initial_h * initial_t;
             for (int n = 1; n < MOORE_NEIGHBORS; ++n) {
+                
                 int ni = i + d_params_const.Xi[n];
                 int nj = j + d_params_const.Xj[n];
 
@@ -175,8 +157,6 @@ namespace cfame {
                 h_next += inFlow - outFlow;
                 t_next += (inFlow * neigh_t - outFlow * initial_t);
             }
-
-            //if((i==114 && j==71) || (i==114 && j==77)) printf("Cell (%d,%d): h_next=%.4f, t_next=%.4f \n", i, j, h_next, t_next);
 
             if (h_next > 0.0) {
                 t_next /= h_next;

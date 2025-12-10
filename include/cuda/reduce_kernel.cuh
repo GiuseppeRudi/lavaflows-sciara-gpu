@@ -1,3 +1,3 @@
 #pragma once
 
-double reduceOnGPU(double *d_buf, size_t rows, size_t cols);
+double reduce_kernel(double *d_buf, size_t rows, size_t cols);

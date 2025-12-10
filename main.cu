@@ -39,14 +39,11 @@ __global__ void fused_copy_kernel(
     double* __restrict__ Sz_dst,  const double* __restrict__ Sz_src,
     int totalElements)
 {
-    // Grid-stride loop per massimo utilizzo GPU
     int idx = blockIdx.x * blockDim.x + threadIdx.x;
     int stride = blockDim.x * gridDim.x;
     
-    // Numero di coppie double2
     int vec2Count = totalElements / 2;
     
-    // Cast a double2 (assumendo allineamento valido da cudaMallocManaged)
     double2* Sh_dst_vec = reinterpret_cast<double2*>(Sh_dst);
     const double2* Sh_src_vec = reinterpret_cast<const double2*>(Sh_src);
     double2* ST_dst_vec = reinterpret_cast<double2*>(ST_dst);
@@ -54,15 +51,13 @@ __global__ void fused_copy_kernel(
     double2* Sz_dst_vec = reinterpret_cast<double2*>(Sz_dst);
     const double2* Sz_src_vec = reinterpret_cast<const double2*>(Sz_src);
     
-    // Copia vettoriale con grid-stride loop
     for (int i = idx; i < vec2Count; i += stride) {
         if (Sh_dst) Sh_dst_vec[i] = Sh_src_vec[i];
         if (ST_dst) ST_dst_vec[i] = ST_src_vec[i];
         if (Sz_dst) Sz_dst_vec[i] = Sz_src_vec[i];
     }
     
-    // Gestisci ultimo elemento dispari (se totalElements è dispari)
-    if (totalElements & 1) {  // Bitwise più veloce di %
+    if (totalElements & 1) {  
         int lastIdx = totalElements - 1;
         if (idx == 0) {
             if (Sh_dst) Sh_dst[lastIdx] = Sh_src[lastIdx];
@@ -75,7 +70,7 @@ __global__ void fused_copy_kernel(
 
 int main(int argc, char** argv) {
 
-    KernelMode mode = KernelMode::GLOBAL;
+    KernelMode mode = KernelMode::CFAMO;
     cudaSetDevice(1);
 
     Sciara* sciara ;
@@ -268,16 +263,6 @@ int main(int argc, char** argv) {
         
         int iterations_to_run = batch_size;
         sciara->simulation->step+=iterations_to_run;
-
-
-        //if (max_steps > 0) {
-        //    iterations_to_run = std::min(batch_size, max_steps - sciara->simulation->step);
-        //}
-        
-        
-        //if (iterations_to_run <= 0) {
-        //    break;
-        //}
         
         for (int i = 0; i < iterations_to_run; i++) {
             cudaGraphLaunch(graphExec, mainStream);
@@ -286,13 +271,8 @@ int main(int argc, char** argv) {
         cudaStreamSynchronize(mainStream);
         
 
+        total_current_lava = reduce_kernel(sciara->substates->Sh, sciara->domain->rows, sciara->domain->cols);
         
-        total_current_lava = reduceOnGPU(sciara->substates->Sh, 
-                                        sciara->domain->rows, 
-                                        sciara->domain->cols);
-        
-        if(batch_size==999) batch_size =1000;
-
         std::cout << "=== Simulation Step " << sciara->simulation->step << " ===\n";
         printf("Elapsed time [s]: %lf\n", 
             static_cast<double>(timer.getTimeMilliseconds()) / 1000.0);
@@ -309,8 +289,7 @@ int main(int argc, char** argv) {
     cudaDeviceSynchronize();
     
     std::cout << "Simulation completed at step " << sciara->simulation->step << "\n";
-    printf("Final elapsed time [s]: %lf\n", 
-           static_cast<double>(timer.getTimeMilliseconds()) / 1000.0);
+    printf("Final elapsed time [s]: %lf\n",  static_cast<double>(timer.getTimeMilliseconds()) / 1000.0);
     
     // Cleanup
     cudaGraphExecDestroy(graphExec);

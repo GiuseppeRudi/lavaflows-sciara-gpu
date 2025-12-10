@@ -272,23 +272,20 @@ namespace tiledHalo {
         double outFlow;
         double neigh_t;
 
-        // there is not need to create a shared tiled matrix
         double initial_h = GET(mb->Sh, c, i, j);
 
         double initial_t = StTiled[tr+HALO][tc+HALO];
         double h_next = initial_h;
         double t_next = initial_h * initial_t;
 
-
         for (int n = 1; n < MOORE_NEIGHBORS; ++n) {
             int ni = i + d_params_const.Xi[n];
             int nj = j + d_params_const.Xj[n];
 
-            // check if the indexes are inside the global matrix
             if (ni < 0 || nj < 0 || ni >= r || nj >= c) continue;
 
-            int ltr = tr + HALO + d_params_const.Xi[n]; // local rows 
-            int ltc = tc + HALO + d_params_const.Xj[n]; // local cols
+            int ltr = tr + HALO + d_params_const.Xi[n]; 
+            int ltc = tc + HALO + d_params_const.Xj[n]; 
 
             neigh_t = StTiled[ltr][ltc];
             inFlow  = MfTiled[inflowsIndices[n-1]][ltr][ltc];

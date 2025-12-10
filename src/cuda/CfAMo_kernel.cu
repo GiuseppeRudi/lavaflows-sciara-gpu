@@ -12,19 +12,14 @@ using namespace std;
 namespace cfamo {
     __global__ void outFlows_balance( const OutflowsBalanceParams* __restrict__ ob) {
  
-        dim3 chunkDim(blockDim.x-2, blockDim.y-2,1);
- 
-        // local index
         int tc = threadIdx.x;
         int tr = threadIdx.y;
  
-        // rows and cols
         int c = d_params_const.cols;
         int r = d_params_const.rows;
  
-        // central cell
-        int i = blockIdx.y * chunkDim.y + tr-1;
-        int j = blockIdx.x * chunkDim.x + tc-1;
+        int i = blockIdx.y * TILE_Y + tr-1;
+        int j = blockIdx.x * TILE_X + tc-1;
  
         __shared__ double f_shared[TILE_Y_HALO][TILE_X_HALO];
         __shared__ double t_shared[TILE_Y_HALO][TILE_X_HALO];
@@ -39,11 +34,10 @@ namespace cfamo {
 
         double initial_t = GET(ob->ST, c, i, j);
         double initial_h = GET(ob->Sh, c, i, j);
-
+  
         bool has_lava = (initial_h > 0);
         double f_out_sum = 0.0;
         
-        // Variabili locali - inizializzate anche per thread senza lava
         bool eliminated[MOORE_NEIGHBORS];
         double z[MOORE_NEIGHBORS];
         double h[MOORE_NEIGHBORS];
@@ -53,18 +47,15 @@ namespace cfamo {
         int counter = 0 ;
     
         if (has_lava) {
-            // ===== CALCOLI SOLO PER THREAD CON LAVA =====
             
            rr = pow(10, d_params_const._a + d_params_const._b * initial_t);
             hc = pow(10, d_params_const._c + d_params_const._d * initial_t);
             sz0 = GET(ob->Sz, c, i, j);
             
-            // ✅ INIZIALIZZA LA CELLA CENTRALE (k=0)
-            h[0] = initial_h;  // ← AGGIUNGI QUESTO!
-            z[0] = sz0;        // ← AGGIUNGI QUESTO!
+            h[0] = initial_h;  
+            z[0] = sz0;        
             
-            // Carica dati dei vicini (k = 1 a 7)
-            for (int k = 1; k < MOORE_NEIGHBORS; k++) {  // ← Parti da k=1!
+            for (int k = 1; k < MOORE_NEIGHBORS; k++) { 
                 int ni = i + d_params_const.Xi[k];
                 int nj = j + d_params_const.Xj[k];
                 if (ni >= 0 && ni < r && nj >= 0 && nj < c) {
@@ -76,13 +67,11 @@ namespace cfamo {
                     else 
                         z[k] = sz0 - (sz0 - sz) / sqrt(2.0);
                 } else {
-                    // ✅ AGGIUNGI QUESTO per vicini fuori griglia
                     h[k] = 0.0;
-                    z[k] = sz0;  // o un valore molto alto per eliminarli
+                    z[k] = sz0;
                 }
             }
             
-            // Inizializza H, theta, eliminated
             H[0] = z[0];
             theta[0] = 0;
             eliminated[0] = false;
@@ -121,59 +110,35 @@ namespace cfamo {
                 }
             } while (loop);
             
-        } // fine if (has_lava)
+        } 
     
-    
-        // ===== LOOP SUI VICINI - TUTTI I THREAD DEVONO ENTRARE =====
-        for (int n = 1; n < MOORE_NEIGHBORS; n++) {
-            
-            // Calcola indici del vicino nella shared memory
+        for (int n = 1; n < MOORE_NEIGHBORS; n++) { 
             int ti_n = threadIdx.y + d_params_const.Xi[n];
             int tj_n = threadIdx.x + d_params_const.Xj[n];
             
-            // Solo i thread con lava calcolano i flussi
             if (has_lava) {
-                // Verifica che il vicino sia dentro il blocco
                 if (ti_n >= 0 && ti_n < blockDim.y && 
                     tj_n >= 0 && tj_n < blockDim.x) {
                     
-                    // Verifica condizioni per il flusso
                     if (!eliminated[n] && h[0] > hc * cos(theta[n])) {
                         double f_out = rr * (avg - H[n]);
                         f_out_sum += f_out;
                         
-                        // Scrivi in shared memory
                         f_shared[ti_n][tj_n] += f_out;
                         t_shared[ti_n][tj_n] += f_out * initial_t;
                     }
                 }
             }
             
-            // TUTTI i thread (con o senza lava) devono sincronizzarsi
             __syncthreads();
             
         }
 
-        if (i == 114 && j == 72 && has_lava) {
-        printf("Cell (114,72) - Debug iniziale:\n");
-        printf("  initial_h = %f\n", initial_h);
-        printf("  h[0] = %f, z[0] = %f\n", h[0], z[0]);
-        printf("  avg = %f, counter = %d\n", avg, counter);
-        for (int k = 1; k < MOORE_NEIGHBORS; k++) {
-            printf("  k=%d: h[%d]=%f, z[%d]=%f, eliminated=%d\n",
-                k, k, h[k], k, z[k], eliminated[k]);
-        }
-    }
-
-
-
-        if(tr > 0 and tr < chunkDim.y + 1 and tc > 0 and tc < chunkDim.x + 1) {
+        if(tr > 0 and tr < TILE_Y + 1 and tc > 0 and tc < TILE_X + 1) {
             
             double h_next = initial_h;
             double t_next = initial_h * initial_t;  
             double inFlow_sum = f_shared[tr][tc];
-            
-    
             
             h_next += (inFlow_sum - f_out_sum);
             t_next += (t_shared[tr][tc]) - (f_out_sum * initial_t);
@@ -182,8 +147,7 @@ namespace cfamo {
                     t_next /= h_next;
                     SET(ob->ST_next, c, i, j, t_next);
                     SET(ob->Sh_next, c, i, j, h_next);
-            }
-            
+            }       
         } 
     }
 }

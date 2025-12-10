@@ -23,14 +23,12 @@ namespace tiled {
         int c = d_params_const.cols;
         int r = d_params_const.rows;
 
-
         // central cell
         int i = blockIdx.y * TILE_Y + tr;
         int j = blockIdx.x * TILE_X + tc;
 
         __shared__ double SzTiled[TILE_Y][TILE_X];
         __shared__ double ShTiled[TILE_Y][TILE_X];
-
 
         // boundary conditions
         bool inDomain = (i < r && j < c);
@@ -56,9 +54,7 @@ namespace tiled {
         int counter;
         double sz0, sz, T, avg, rr, hc;
 
-        
-        // in this case there is no need to create a tiled shared matrix 
-        T = GET(p->ST, c, i, j);
+                T = GET(p->ST, c, i, j);
         rr = pow(10, d_params_const._a + d_params_const._b * T);
         hc = pow(10, d_params_const._c + d_params_const._d * T);
 
@@ -69,15 +65,13 @@ namespace tiled {
             int ni = i + d_params_const.Xi[k];
             int nj = j + d_params_const.Xj[k];
 
-            // checks if the indexs exist in the global matrix 
             if (ni >= 0 && ni < r && nj >= 0 && nj < c) {
 
-                int ltr = tr + d_params_const.Xi[k]; // local rows 
-                int ltc = tc + d_params_const.Xj[k]; // local cols
+                int ltr = tr + d_params_const.Xi[k];  
+                int ltc = tc + d_params_const.Xj[k]; 
 
                 bool neighborInTile = (ltr >= 0 && ltr < TILE_Y && ltc >= 0 && ltc < TILE_X);
 
-                // check if the indexes are inside the tiled matrix 
                 if(!neighborInTile){
                     
                     sz = GET(p->Sz, c, ni, nj);
@@ -175,24 +169,20 @@ namespace tiled {
         double outFlow;
         double neigh_t;
 
-        // there is not need to create a shared tiled matrix
         double initial_h = GET(mb->Sh, c, i, j);
-
 
         double initial_t = StTiled[tr][tc];
         double h_next = initial_h;
         double t_next = initial_h * initial_t;
 
-
         for (int n = 1; n < MOORE_NEIGHBORS; ++n) {
             int ni = i + d_params_const.Xi[n];
             int nj = j + d_params_const.Xj[n];
 
-            // check if the indexes are inside the global matrix
             if (ni < 0 || nj < 0 || ni >= r || nj >= c) continue;
 
-            int ltr = tr + d_params_const.Xi[n]; // local rows 
-            int ltc = tc + d_params_const.Xj[n]; // local cols
+            int ltr = tr + d_params_const.Xi[n]; 
+            int ltc = tc + d_params_const.Xj[n]; 
 
             bool neighborInTile = (ltr >= 0 && ltr < TILE_Y && ltc >= 0 && ltc < TILE_X);
 
