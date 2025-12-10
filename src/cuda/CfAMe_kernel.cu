@@ -58,10 +58,11 @@ namespace cfame {
                     if (k < VON_NEUMANN_NEIGHBORS) z[k] = sz;
                     else z[k] = sz0 - (sz0 - sz) / sqrt(2.0);
                 }
-                else {
-                    z[k] = -1;
-                    h[k] = -1;
-                }
+                //else {
+                //    z[k] = -1;
+                //    h[k] = -1;
+                // }
+
                 w[k] = d_params_const.Pc;
                 Pr[k] = rr;
             }
@@ -147,12 +148,9 @@ namespace cfame {
                 
                 neigh_t = GET(ob->ST, c, ni, nj);
 
-                // inFlow  = BUF_GET(f_shared, BLOCK_DIM_Y, BLOCK_DIM_X, inflowsIndices[n - 1], trXi, tcXj);
-                // outFlow = BUF_GET(f_shared, BLOCK_DIM_Y, BLOCK_DIM_X, n - 1, tr, tc);
+
                 inFlow = f_shared[inflowsIndices[n - 1]][trXi][tcXj];
                 outFlow = f_shared[n-1][tr][tc];
-
-                // printf("Cell (%d,%d): neigh_t=%.4f, inFlow=%.4f, outFlow=%.4f, n=%d\n", i, j, neigh_t, inFlow, outFlow, n);
 
                 h_next += inFlow - outFlow;
                 t_next += (inFlow * neigh_t - outFlow * initial_t);

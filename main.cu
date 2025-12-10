@@ -12,7 +12,7 @@
 #include "include/cuda/emitLava_kernel.cuh"
 #include "include/cuda/reduce_kernel.cuh"
 #include "include/cuda/tempSolidi_kernel.cuh"
-
+#include "include/cuda/fused_copy_kernel.cuh"
 
 #include "include/core/kernelMode.h"
 #include "include/model/Sciara.cuh"
@@ -30,47 +30,11 @@
 #include "include/model/TempSolidifParams.hpp"
 using namespace std;
 
-#include "include/core/sciara_fv2.hpp"
-
-
-__global__ void fused_copy_kernel(
-    double* __restrict__ Sh_dst,  const double* __restrict__ Sh_src,
-    double* __restrict__ ST_dst,  const double* __restrict__ ST_src,
-    double* __restrict__ Sz_dst,  const double* __restrict__ Sz_src,
-    int totalElements)
-{
-    int idx = blockIdx.x * blockDim.x + threadIdx.x;
-    int stride = blockDim.x * gridDim.x;
-    
-    int vec2Count = totalElements / 2;
-    
-    double2* Sh_dst_vec = reinterpret_cast<double2*>(Sh_dst);
-    const double2* Sh_src_vec = reinterpret_cast<const double2*>(Sh_src);
-    double2* ST_dst_vec = reinterpret_cast<double2*>(ST_dst);
-    const double2* ST_src_vec = reinterpret_cast<const double2*>(ST_src);
-    double2* Sz_dst_vec = reinterpret_cast<double2*>(Sz_dst);
-    const double2* Sz_src_vec = reinterpret_cast<const double2*>(Sz_src);
-    
-    for (int i = idx; i < vec2Count; i += stride) {
-        if (Sh_dst) Sh_dst_vec[i] = Sh_src_vec[i];
-        if (ST_dst) ST_dst_vec[i] = ST_src_vec[i];
-        if (Sz_dst) Sz_dst_vec[i] = Sz_src_vec[i];
-    }
-    
-    if (totalElements & 1) {  
-        int lastIdx = totalElements - 1;
-        if (idx == 0) {
-            if (Sh_dst) Sh_dst[lastIdx] = Sh_src[lastIdx];
-            if (ST_dst) ST_dst[lastIdx] = ST_src[lastIdx];
-            if (Sz_dst) Sz_dst[lastIdx] = Sz_src[lastIdx];
-        }
-    }
-}
-
 
 int main(int argc, char** argv) {
 
     KernelMode mode = KernelMode::CFAMO;
+    printf("=== %s MODE ===\n",toString(mode));
     cudaSetDevice(1);
 
     Sciara* sciara ;
@@ -81,7 +45,6 @@ int main(int argc, char** argv) {
     dim3 blockSizeCfa(TILE_Y_HALO, TILE_X_HALO);
 
     int max_steps = atoi(argv[MAX_STEPS_ID]);
-    printf("MMax steps: %d\n", max_steps);
     int reduceInterval = atoi(argv[REDUCE_INTERVL_ID]);
     double thickness_threshold = atof(argv[THICKNESS_THRESHOLD_ID]);
     loadConfiguration(argv[INPUT_PATH_ID], sciara);

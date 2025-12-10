@@ -11,9 +11,9 @@ add_executable(sciara_cuda
     src/core/core.cpp
     src/model/Sciara.cu
     src/core/io.cpp
-    src/core/sciara_fv2.cpp
     src/cuda/CfAMe_kernel.cu
     src/cuda/CfAMo_kernel.cu
+    src/cuda/fused_copy_kernel.cu
     src/cuda/global_kernel.cu
     src/cuda/tiled_kernel.cu
     src/cuda/emitLava_kernel.cu
