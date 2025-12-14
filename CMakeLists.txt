@@ -27,6 +27,7 @@ add_executable(sciara_cuda
     src/utils/cal2DBufferIO.cpp
     src/utils/configurationPathLib.cpp
     src/utils/util.cpp
+    # profiling/profilingMain.cu
     main.cu
 )
 

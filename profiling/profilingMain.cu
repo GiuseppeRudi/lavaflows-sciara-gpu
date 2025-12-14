@@ -1,33 +1,34 @@
-#include "../include/cuda/kernel_config.cuh"
 #include "cuda_runtime.h"
 #include "malloc.h"
 #include <iostream>
 #include <stdio.h>
 
-#include "include/cuda/global_kernel.cuh"
-#include "include/cuda/tiled_kernel.cuh"
-#include "include/cuda/tiledHalo_kernel.cuh"
-#include "include/cuda/CfAMe_kernel.cuh"
-#include "include/cuda/CfAMo_kernel.cuh"
-#include "include/cuda/emitLava_kernel.cuh"
-#include "include/cuda/reduce_kernel.cuh"
-#include "include/cuda/tempSolidi_kernel.cuh"
-#include "include/cuda/fused_copy_kernel.cuh"
+#include "../include/cuda/global_kernel.cuh"
+#include "../include/cuda/tiled_kernel.cuh"
+#include "../include/cuda/tiledHalo_kernel.cuh"
+#include "../include/cuda/CfAMe_kernel.cuh"
+#include "../include/cuda/CfAMo_kernel.cuh"
+#include "../include/cuda/emitLava_kernel.cuh"
+#include "../include/cuda/reduce_kernel.cuh"
+#include "../include/cuda/tempSolidi_kernel.cuh"
+#include "../include/cuda/fused_copy_kernel.cuh"
+#include "../include/cuda/kernel_config.cuh"
 
-#include "include/core/kernelMode.h"
-#include "include/model/Sciara.cuh"
-#include "include/core/args.h"
-#include "include/core/io.h"
-#include "include/core/buffer.h"
-#include "include/utils/util.hpp"
-#include "include/core/core.hpp"
 
-#include "include/model/ConstantParams.cuh"
-#include "include/model/LavaEmitParams.hpp"
-#include "include/model/MassBalanceParams.hpp"
-#include "include/model/outFlowsParams.hpp"
-#include "include/cuda/cuda_check.cuh"
-#include "include/model/TempSolidifParams.hpp"
+#include "../include/core/kernelMode.h"
+#include "../include/model/Sciara.cuh"
+#include "../include/core/args.h"
+#include "../include/core/io.h"
+#include "../include/core/buffer.h"
+#include "../include/utils/util.hpp"
+#include "../include/core/core.hpp"
+
+#include "../include/model/LavaEmitParams.hpp"
+#include "../include/model/MassBalanceParams.hpp"
+#include "../include/model/outFlowsParams.hpp"
+#include "../include/cuda/cuda_check.cuh"
+#include "../include/model/TempSolidifParams.hpp"
+#include "../include/model/ConstantParams.cuh"
 
 #include <cuda_profiler_api.h>
 
@@ -71,7 +72,7 @@ int main(int argc, char** argv) {
     lp->ST_next        = sciara->substates->ST_next;
     lp->elapsed_time   = sciara->simulation->elapsed_time;
     lp->total_emitted_lava = sciara->simulation->total_emitted_lava;
-    lp->vents = d_vents;
+    lp->vents     = d_vents;
     lp->num_vents = num_vents;
 
     outFlowsParams *o;
@@ -103,15 +104,15 @@ int main(int argc, char** argv) {
 
     TempSolidifParams* ts;
     cudaMallocManaged(&ts, sizeof(TempSolidifParams));
-    ts->Sz = sciara->substates->Sz;
+    ts->Sz      = sciara->substates->Sz;
     ts->Sz_next = sciara->substates->Sz_next;
-    ts->Sh = sciara->substates->Sh;
+    ts->Sh      = sciara->substates->Sh;
     ts->Sh_next = sciara->substates->Sh_next;
-    ts->ST = sciara->substates->ST;
+    ts->ST      = sciara->substates->ST;
     ts->ST_next = sciara->substates->ST_next;
-    ts->Mf = sciara->substates->Mf;
-    ts->Mhs = sciara->substates->Mhs;
-    ts->Mb = sciara->substates->Mb;
+    ts->Mf      = sciara->substates->Mf;
+    ts->Mhs     = sciara->substates->Mhs;
+    ts->Mb      = sciara->substates->Mb;
 
     size_t nbytes = sciara->domain->rows * sciara->domain->cols * sizeof(double);
     int dev = 1; 
@@ -138,18 +139,11 @@ int main(int argc, char** argv) {
     h_params.Pcv = sciara->parameters->Pcv;
     h_params.PTsol = sciara->parameters->PTsol;
     h_params.Pac = sciara->parameters->Pac;
-    static const int h_inflowsIndices[NUMBER_OF_OUTFLOWS] = {3, 2, 1, 0, 6, 7, 4, 5};
 
     memcpy(h_params.Xi, sciara->X->Xi, MOORE_NEIGHBORS * sizeof(int));
     memcpy(h_params.Xj, sciara->X->Xj, MOORE_NEIGHBORS * sizeof(int));
-    
 
     cudaMemcpyToSymbol(d_params_const, &h_params, sizeof(ConstantParams));
-    cudaMemcpyToSymbol(
-        inflowsIndices,
-        h_inflowsIndices,
-        sizeof(h_inflowsIndices)
-    );
 
     cudaMemPrefetchAsync(sciara->substates->Sh,      nbytes, dev, 0);
     cudaMemPrefetchAsync(sciara->substates->Sh_next, nbytes, dev, 0);
@@ -261,8 +255,6 @@ int main(int argc, char** argv) {
         }
 
     }
-
-    printf("=== Total GPU kernel time: %.3f ms (%.6f s) ===\n", totalKernelTimeMs, totalKernelTimeMs / 1000.0f);
     
     cudaDeviceSynchronize();
     
