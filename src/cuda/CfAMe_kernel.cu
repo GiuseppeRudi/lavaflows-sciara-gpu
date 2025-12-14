@@ -1,0 +1,146 @@
+#include "../../include/cuda/global_kernel.cuh"
+#include "../../include/core/buffer.h"
+#include "../../include/model/OutflowsBalanceParams.hpp"
+#include "../../include/core/buffer.h"
+#include "../../include/core/constants.h"
+#include "../../include/cuda/kernel_config.cuh"
+#include "../../include/model/ConstantParams.cuh"
+
+#include <iostream>
+using namespace std;
+
+namespace cfame {
+
+    __global__ void outFlows_balance( const OutflowsBalanceParams* __restrict__ ob) {
+
+        int tc = threadIdx.x;
+        int tr = threadIdx.y;
+
+        int c = d_params_const.cols;
+        int r = d_params_const.rows;
+
+        int i = blockIdx.y * TILE_Y + tr - 1;
+        int j = blockIdx.x * TILE_X + tc - 1;
+
+        __shared__ double f_shared[NUMBER_OF_OUTFLOWS][TILE_Y_HALO][TILE_X_HALO];
+
+        for(int n = 0; n < NUMBER_OF_OUTFLOWS; ++n) f_shared[n][tr][tc] = 0.0;
+        
+        if (i < 0 or i >= r or j < 0 or j >= c) return;
+
+        double initial_h = GET(ob->Sh, c, i, j);
+        double initial_t = GET(ob->ST, c, i, j);
+
+        if (initial_h > 0) {
+            bool eliminated[MOORE_NEIGHBORS];
+            double z[MOORE_NEIGHBORS];
+            double h[MOORE_NEIGHBORS];
+            double H[MOORE_NEIGHBORS];
+            float theta[MOORE_NEIGHBORS];
+            bool loop;
+            int counter;
+            double sz0, sz, avg, rr, hc;
+
+            rr = pow(10, d_params_const._a + d_params_const._b * initial_t);
+            hc = pow(10, d_params_const._c + d_params_const._d * initial_t);
+            sz0 = GET(ob->Sz, c, i, j);
+
+            for (int k = 0; k < MOORE_NEIGHBORS; k++) {
+                int ni = i + d_params_const.Xi[k];
+                int nj = j + d_params_const.Xj[k];
+                if (ni >= 0 && ni < r && nj >= 0 && nj < c) {
+                    sz = GET(ob->Sz, c, ni, nj);
+                    h[k] = GET(ob->Sh, c, ni, nj);
+
+                    if (k < VON_NEUMANN_NEIGHBORS) z[k] = sz;
+                    else z[k] = sz0 - (sz0 - sz) / sqrt(2.0);
+                } else {
+                    z[k] = -1;
+                    h[k] = -1;
+                }
+            }
+
+            H[0] = z[0];
+            theta[0] = 0;
+            eliminated[0] = false;
+
+            for (int k = 1; k < MOORE_NEIGHBORS; k++) {
+                if (z[0] + h[0] > z[k] + h[k] && z[k]!=-1 && h[k]!=-1) {
+                    H[k] = z[k] + h[k];
+                    theta[k] = atan(((z[0] + h[0]) - (z[k] + h[k])) / d_params_const.Pc);
+                    eliminated[k] = false;
+                }
+                else eliminated[k] = true;
+            }
+
+            do {
+                loop = false;
+                avg = h[0];
+                counter = 0;
+
+                for (int k = 0; k < MOORE_NEIGHBORS; k++) {
+                    if (!eliminated[k]) {
+                        avg += H[k];
+                        counter++;
+                    }
+                }
+
+                if (counter != 0) avg = avg / double(counter);
+
+                for (int k = 0; k < MOORE_NEIGHBORS; k++){
+                    if (!eliminated[k] && avg <= H[k]) {
+                        eliminated[k] = true;
+                        loop = true;
+                    }
+                }
+
+            } while (loop);
+
+            for (int k = 1; k < MOORE_NEIGHBORS; k++) {
+                if (!eliminated[k] && h[0] > hc * cos(theta[k])) {
+                    f_shared[k-1][tr][tc] = rr * (avg - H[k]);
+                }
+                else f_shared[k-1][tr][tc] = 0.0;
+            }
+        }
+
+        __syncthreads();
+
+        if(tr > 0 && tr < TILE_Y + 1 && tc > 0 && tc < TILE_X + 1){
+
+            double inFlow;
+            double outFlow;
+            double neigh_t;
+
+            double h_next = initial_h;
+            double t_next = initial_h * initial_t;
+            for (int n = 1; n < MOORE_NEIGHBORS; ++n) {
+                
+                int ni = i + d_params_const.Xi[n];
+                int nj = j + d_params_const.Xj[n];
+
+                if (ni < 0 || nj < 0 || ni >= r || nj >= c) continue;
+
+                int trXi = tr + d_params_const.Xi[n];
+                int tcXj = tc + d_params_const.Xj[n];
+
+                if (trXi < 0 || tcXj < 0 || trXi >= TILE_Y_HALO || tcXj >= TILE_X_HALO) continue;
+                
+                neigh_t = GET(ob->ST, c, ni, nj);
+
+                inFlow = f_shared[inflowsIndices[n - 1]][trXi][tcXj];
+                outFlow = f_shared[n-1][tr][tc];
+
+                h_next += inFlow - outFlow;
+                t_next += (inFlow * neigh_t - outFlow * initial_t);
+            }
+
+            if (h_next > 0.0) {
+                t_next /= h_next;
+                SET(ob->ST_next, c, i, j, t_next);
+                SET(ob->Sh_next, c, i, j, h_next);
+            }
+        }
+    }
+}
+

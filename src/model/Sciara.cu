@@ -2,32 +2,24 @@
 #include "../../include/utils/cal2DBuffer.h"
 #include "../../include/cuda/cuda_check.cuh"
 #include "../../include/core/constants.h"
-
 #include <cuda_runtime.h>  
 
-void allocateSubstates(Sciara *sciara)
-{
+void allocateSubstates(Sciara *sciara) {
     const size_t nCells = (size_t)sciara->domain->rows * sciara->domain->cols;
     const size_t nMf    = nCells * NUMBER_OF_OUTFLOWS;
 
     CUDA_CHECK(cudaMallocManaged(&sciara->substates->Sz,       nCells * sizeof(double)));
     CUDA_CHECK(cudaMallocManaged(&sciara->substates->Sz_next,  nCells * sizeof(double)));
-
     CUDA_CHECK(cudaMallocManaged(&sciara->substates->Sh,       nCells * sizeof(double)));
     CUDA_CHECK(cudaMallocManaged(&sciara->substates->Sh_next,  nCells * sizeof(double)));
     CUDA_CHECK(cudaMallocManaged(&sciara->substates->ST,       nCells * sizeof(double)));
     CUDA_CHECK(cudaMallocManaged(&sciara->substates->ST_next,  nCells * sizeof(double)));
-
     CUDA_CHECK(cudaMallocManaged(&sciara->substates->Mf,       nMf    * sizeof(double)));
-    // cudaMallocManaged(&sciara->substates->Mv, nCells * sizeof(int));
-
     CUDA_CHECK(cudaMallocManaged(&sciara->substates->Mb,       nCells * sizeof(bool)));
     CUDA_CHECK(cudaMallocManaged(&sciara->substates->Mhs,      nCells * sizeof(double)));
-    // Se vuoi essere serio, qui andrebbe controllato il valore di ritorno di cudaMallocManaged
 }
 
-void deallocateSubstates(Sciara *sciara)
-{
+void deallocateSubstates(Sciara *sciara) {
     if (sciara->substates->Sz)       cudaFree(sciara->substates->Sz);
     if (sciara->substates->Sz_next)  cudaFree(sciara->substates->Sz_next);
     if (sciara->substates->Sh)       cudaFree(sciara->substates->Sh);
@@ -35,25 +27,23 @@ void deallocateSubstates(Sciara *sciara)
     if (sciara->substates->ST)       cudaFree(sciara->substates->ST);
     if (sciara->substates->ST_next)  cudaFree(sciara->substates->ST_next);
     if (sciara->substates->Mf)       cudaFree(sciara->substates->Mf);
-    // if (sciara->substates->Mv)    cudaFree(sciara->substates->Mv);
     if (sciara->substates->Mb)       cudaFree(sciara->substates->Mb);
     if (sciara->substates->Mhs)      cudaFree(sciara->substates->Mhs);
 }
 
-void evaluatePowerLawParams(double PTvent, double PTsol, double value_sol, double value_vent, double &k1, double &k2)
-{
+void evaluatePowerLawParams(double PTvent, double PTsol, double value_sol, double value_vent, double &k1, double &k2) {
 	k2 = ( log10(value_vent) - log10(value_sol) ) / (PTvent - PTsol) ;
 	k1 = log10(value_sol) - k2*(PTsol);
 }
 
-void simulationInitialize(Sciara* sciara)
-{
+void simulationInitialize(Sciara* sciara) {
   // declarations
   unsigned int maximum_number_of_emissions = 0;
 
   // reset the AC step
   sciara->simulation->step = 0;
-  sciara->simulation->elapsed_time = 0;
+  *(sciara->simulation->elapsed_time) = 0.0;  
+  *(sciara->simulation->total_emitted_lava) = 0.0; 
 
   // determine maximum number of steps
   for (unsigned int i = 0; i < sciara->simulation->emission_rate.size(); i++)
@@ -61,7 +51,6 @@ void simulationInitialize(Sciara* sciara)
       maximum_number_of_emissions = sciara->simulation->emission_rate[i].size();
   //maximum_steps_from_emissions = (int)(emission_time/Pclock*maximum_number_of_emissions);
   sciara->simulation->effusion_duration = sciara->simulation->emission_time * maximum_number_of_emissions;
-  sciara->simulation->total_emitted_lava = 0;
 
   // define the morphology border
   makeBorder(sciara);
@@ -83,33 +72,26 @@ void simulationInitialize(Sciara* sciara)
       sciara->parameters->d);
 }
 
-int _Xi[] = {0, -1,  0,  0,  1, -1,  1,  1, -1}; // Xj: Moore neighborhood row coordinates (see below)
-int _Xj[] = {0,  0, -1,  1,  0, -1, -1,  1,  1}; // Xj: Moore neighborhood col coordinates (see below)
-void init(Sciara*& sciara)
-{
+
+void init(Sciara*& sciara) {
+
   sciara = new Sciara;
   sciara->domain = new Domain;
 
   sciara->X = new NeighsRelativeCoords;
-  cudaMallocManaged(&sciara->X->Xi,MOORE_NEIGHBORS * sizeof(int));
-  cudaMallocManaged(&sciara->X->Xj,MOORE_NEIGHBORS * sizeof(int));
-  for (int n=0; n<MOORE_NEIGHBORS; n++)
-  {
-    sciara->X->Xi[n] = _Xi[n];
-    sciara->X->Xj[n] = _Xj[n];
-  }
-
+  
   sciara->substates = new Substates; //Substates allocation is done when the confiugration is loaded
   sciara->parameters = new Parameters;
   sciara->simulation = new Simulation;
+
+  CUDA_CHECK(cudaMallocManaged(&sciara->simulation->elapsed_time,sizeof(double)));
+  CUDA_CHECK(cudaMallocManaged(&sciara->simulation->total_emitted_lava,sizeof(double)));
+
 }
 
-void finalize(Sciara*& sciara)
-{
+void finalize(Sciara*& sciara) {
   deallocateSubstates(sciara);
   delete sciara->domain;
-  delete sciara->X->Xi;
-  delete sciara->X->Xj;
   delete sciara->X;
   delete sciara->substates;
   delete sciara->parameters;
@@ -118,8 +100,7 @@ void finalize(Sciara*& sciara)
   sciara = NULL;
 }
 
-void makeBorder(Sciara *sciara) 
-{
+void makeBorder(Sciara *sciara)  {
 	int j, i;
 
   // first row

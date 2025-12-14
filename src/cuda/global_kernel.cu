@@ -1,70 +1,57 @@
-//
-// Created by giu20 on 15/11/2025.
-//
-
 #include "../../include/core/constants.h"
 #include "../../include/cuda/global_kernel.cuh"
 #include "../../include/model/outFlowsParams.hpp"
 #include "../../include/core/buffer.h"
 #include "../../include/model/MassBalanceParams.hpp"
+#include "../../include/model/TempSolidifParams.hpp"
+#include "../../include/model/ConstantParams.cuh"
+
 #include "../../include/core/buffer.h"
 #include "../../include/core/constants.h"
 #include <iostream>
 using namespace std;
 
+namespace global {
 
-// outflows passed to pointer because it's a big struct
-__global__ void computeOutflows( const outFlowsParams* p) {
+    __global__ void compute_outflows( const outFlowsParams* p) {
 
-    // central cell
-    unsigned int i = blockIdx.y * blockDim.y + threadIdx.y;
-    unsigned int j = blockIdx.x * blockDim.x + threadIdx.x;
+        int i = blockIdx.y * blockDim.y + threadIdx.y;
+        int j = blockIdx.x * blockDim.x + threadIdx.x;
 
-    // rows and cols
-    unsigned int c = p->c;
-    unsigned int r = p->r;
+        int c = d_params_const.cols;
+        int r = d_params_const.rows;
 
-    // boundary conditions
-    if(i < p->r && j < p->c) {
+        if(i >= r || j >= c) return;
+
         bool eliminated[MOORE_NEIGHBORS];
         double z[MOORE_NEIGHBORS];
         double h[MOORE_NEIGHBORS];
         double H[MOORE_NEIGHBORS];
-        double theta[MOORE_NEIGHBORS];
-        double w[MOORE_NEIGHBORS];
-        double Pr[MOORE_NEIGHBORS];
-        double f[MOORE_NEIGHBORS];
+        float theta[MOORE_NEIGHBORS];
         bool loop;
         int counter;
         double sz0, sz, T, avg, rr, hc;
 
-        if (GET(p->Sh, p->c, i, j) <= 0) return;
+        if (GET(p->Sh, c, i, j) <= 0) return;
         
-        // printf("  computeOutflows: h0=%f\n", GET(p->Sh, p->c, i, j));
-
-        T = GET(p->ST, p->c, i, j);
-        rr = pow(10, p->_a + p->_b * T);
-        hc = pow(10, p->_c + p->_d * T);
-
+        T = GET(p->ST, c, i, j);
+        rr = pow(10, d_params_const._a + d_params_const._b * T);
+        hc = pow(10, d_params_const._c + d_params_const._d * T);
         sz0 = GET(p->Sz, c, i, j);
 
-        // printf("computeOutflows: Cell (%d,%d) T=%f rr=%f hc=%f sz0=%f\n", i, j, T, rr, hc, sz0);
-
         for (int k = 0; k < MOORE_NEIGHBORS; k++) {
-            if (0 <= i + p-> Xi[k] < r && 0<= j + p->Xj[k] <c) {
-                sz = GET(p->Sz, c, i + p->Xi[k], j + p->Xj[k]);
-                h[k] = GET(p->Sh, c, i + p->Xi[k], j + p->Xj[k]);
+            int ni = i + d_params_const.Xi[k];
+            int nj = j + d_params_const.Xj[k];
+            if (ni >= 0 && ni < r && nj >= 0 && nj < c) {
+                sz = GET(p->Sz, c, ni, nj);
+                h[k] = GET(p->Sh, c, ni, nj);
 
                 if (k < VON_NEUMANN_NEIGHBORS) z[k] = sz;
                 else z[k] = sz0 - (sz0 - sz) / sqrt(2.0);
             } else {
-                sz = -1;
-                z[k] = sz;
+                z[k] = -1;
                 h[k] = -1;
             }
-
-            w[k] = p->Pc;
-            Pr[k] = rr;
         }
 
         H[0] = z[0];
@@ -74,7 +61,7 @@ __global__ void computeOutflows( const outFlowsParams* p) {
         for (int k = 1; k < MOORE_NEIGHBORS; k++) {
             if (z[0] + h[0] > z[k] + h[k] && z[k]!=-1 && h[k]!=-1) {
                 H[k] = z[k] + h[k];
-                theta[k] = atan(((z[0] + h[0]) - (z[k] + h[k])) / w[k]);
+                theta[k] = atan(((z[0] + h[0]) - (z[k] + h[k])) / d_params_const.Pc);
                 eliminated[k] = false;
             }
             else eliminated[k] = true;
@@ -92,82 +79,57 @@ __global__ void computeOutflows( const outFlowsParams* p) {
                 }
             }
 
-            if (counter != 0) {
-                avg = avg / double(counter);
-                for (int k = 0; k < MOORE_NEIGHBORS; k++){
-                    if (!eliminated[k] && avg <= H[k]) {
-                        eliminated[k] = true;
-                        loop = true;
-                    }
+            if (counter != 0) avg = avg / double(counter);
+
+            for (int k = 0; k < MOORE_NEIGHBORS; k++){
+                if (!eliminated[k] && avg <= H[k]) {
+                    eliminated[k] = true;
+                    loop = true;
                 }
             }
 
         } while (loop);
 
-        // printf("  computeOutflows: avg=%f counter=%d\n", avg, counter);
-
         for (int k = 1; k < MOORE_NEIGHBORS; k++) {
             if (!eliminated[k] && h[0] > hc * cos(theta[k])) {
-                double outflow = Pr[k] * (avg - H[k]);
-                BUF_SET(p->Mf, r, c, k - 1, i, j, outflow);
-                // printf("    k=%d outflow=%f\n", k, outflow);
+                BUF_SET(p->Mf, r, c, k - 1, i, j, rr * (avg - H[k]));
             } else BUF_SET(p->Mf, r, c, k - 1, i, j, 0.0);
         }
     }
 
-}
+    __global__ void mass_balance( const MassBalanceParams* mb) {
+        int i = blockIdx.y * blockDim.y + threadIdx.y;
+        int j = blockIdx.x * blockDim.x + threadIdx.x;
 
+        int c = d_params_const.cols;
+        int r = d_params_const.rows;
 
-__global__ void mass_balance_kernel_global(MassBalanceParams* mb) {
-    unsigned i = blockIdx.y * blockDim.y + threadIdx.y;
-    unsigned j = blockIdx.x * blockDim.x + threadIdx.x;
+        if (i >= r || j >= c) return;
 
-    if (i >= mb->rows || j >= mb->cols) {
-        return;
-    }
+        double initial_t = GET(mb->ST, c, i, j);
+        double h_next = GET(mb->Sh, c, i, j);
+        double t_next = h_next * initial_t;
 
-    const int inflowsIndices[8] = {3, 2, 1, 0, 6, 7, 4, 5};
-    double inFlow;
-    double outFlow;
-    double neigh_t;
+        for (int n = 1; n < MOORE_NEIGHBORS; ++n) {
 
-    double initial_h = GET(mb->Sh, mb->cols, i, j);
-    double initial_t = GET(mb->ST, mb->cols, i, j);
-    double h_next = initial_h;
-    double t_next = initial_h * initial_t;
+            int ni = i + d_params_const.Xi[n];
+            int nj = j + d_params_const.Xj[n];
 
-    // if ((i == 114 && j == 71) || (i == 114 && j == 77)) {
-    //     printf("Cell (%d,%d) initial_h=%f initial_t=%f\n", i, j, initial_h, initial_t);
-    // }
+            if (ni < 0 || nj < 0 || ni >= r || nj >= c) continue;
 
-    for (int n = 1; n < MOORE_NEIGHBORS; ++n) {
-        int ni = i + mb->Xi[n];
-        int nj = j + mb->Xj[n];
+            double neigh_t = GET(mb->ST, c, ni, nj);
 
-        if (ni < 0 || nj < 0 || ni >= mb->rows || nj >= mb->cols) {
-            continue;
+            double inFlow = BUF_GET(mb->Mf, r, c, inflowsIndices[n - 1], ni, nj);
+            double outFlow = BUF_GET(mb->Mf, r, c, n - 1, i, j);
+
+            h_next += inFlow - outFlow;
+            t_next += (inFlow * neigh_t - outFlow * initial_t);
         }
 
-        neigh_t = GET(mb->ST, mb->cols, ni, nj);
-
-        inFlow  = BUF_GET(mb->Mf, mb->rows, mb->cols, inflowsIndices[n - 1], ni, nj);
-        outFlow = BUF_GET(mb->Mf, mb->rows, mb->cols, n - 1, i, j);
-
-        // if ((i == 114 && j == 71) || (i == 114 && j == 77)) {
-        //     printf("  n=%d -> ni=%d nj=%d inFlow=%f outFlow=%f neigh_t=%f\n", n, ni, nj, inFlow, outFlow, neigh_t);
-        // }
-
-        h_next += inFlow - outFlow;
-        t_next += (inFlow * neigh_t - outFlow * initial_t);
+        if (h_next > 0) {
+            t_next /= h_next;
+            SET(mb->ST_next, c, i, j, t_next);
+            SET(mb->Sh_next, c, i, j, h_next);
+        }
     }
-
-    if (h_next > 0.0) {
-        t_next /= h_next;
-        SET(mb->ST_next, mb->cols, i, j, t_next);
-        SET(mb->Sh_next, mb->cols, i, j, h_next);
-    }
-
-    // if ((i == 114 && j == 71) || (i == 114 && j == 77)) {
-    //     printf("  Final: h_next=%f t_next=%f\n", h_next, t_next);
-    // }
 }

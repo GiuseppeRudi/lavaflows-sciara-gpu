@@ -1,34 +1,272 @@
-//
-// Created by giu20 on 17/11/2025.
-//
+#include "../../include/cuda/global_kernel.cuh"
+#include "../../include/model/outFlowsParams.hpp"
+#include "../../include/core/buffer.h"
+#include "../../include/model/MassBalanceParams.hpp"
+#include "../../include/model/TempSolidifParams.hpp"
+#include "../../include/core/buffer.h"
+#include "../../include/core/constants.h"
+#include "../../include/cuda/kernel_config.cuh"
+#include "../../include/model/ConstantParams.cuh"
+#include <iostream>
+using namespace std;
 
-#include "../include/cuda/tiledHalo_kernel.cuh"
+namespace tiledHalo {
+    __global__ void compute_outflows( const outFlowsParams* __restrict__ p) {
 
-__global__
-void tileHalo_kernel(
-    double* temperatureCurrent,
-    double* temperatureNext,
-    unsigned int cols,
-    unsigned int rows)
-{
-    // rows of the matrix saved in register in each single threads
-    unsigned int i = blockIdx.y * blockDim.y + threadIdx.y;
+        int tc = threadIdx.x;
+        int tr = threadIdx.y;
 
-    // cols of the matrix
-    unsigned int j = blockIdx.x * blockDim.x + threadIdx.x;
+        int c = d_params_const.cols;
+        int r = d_params_const.rows;
 
-    // check the out of bound
-    // if ((i >= nHotTopRows && i< (rows - nHotBottomRows)) && (j >=1) && (j <  (cols -1)) )
-    // {
-    //     temperatureNext[i * cols + j] = (1.0) / (20.0) * ((4 * (temperatureCurrent[i * cols + (j + 1)] + \
-    //                                                        temperatureCurrent[i * cols + (j - 1)] + \
-    //                                                        temperatureCurrent[(i -1 ) * cols + j] + \
-    //                                                        temperatureCurrent[(i + 1) * cols + j] ) ) + \
-    //                                                       temperatureCurrent[(i + 1) * cols + (j+1)] + \
-    //                                                       temperatureCurrent[(i + 1) * cols + (j-1)] + \
-    //                                                       temperatureCurrent[(i - 1) * cols + (j+1)] + \
-    //                                                       temperatureCurrent[(i - 1) * cols + (j-1)]);
-    // }
+        int i = blockIdx.y * TILE_Y + tr;
+        int j = blockIdx.x * TILE_X + tc;
 
-    __syncthreads();
+        __shared__ double SzTiled[TILE_Y_HALO][TILE_X_HALO];
+        __shared__ double ShTiled[TILE_Y_HALO][TILE_X_HALO];
+
+        bool inDomain = (i < r && j < c);
+
+        if (inDomain) {
+
+            // copy the corresponding cell from the global matrix
+            SzTiled[tr+HALO][tc+HALO] = GET(p->Sz, c, i, j);
+            ShTiled[tr+HALO][tc+HALO] = GET(p->Sh, c, i, j);
+
+            // TOP HALO
+            if(tr==0 && i>0) { SzTiled[0][tc+HALO] = GET(p->Sz, c, i-1, j);
+                               ShTiled[0][tc+HALO] = GET(p->Sh, c, i-1, j); }
+    
+            // BOTTOM HALO
+            if(tr==TILE_Y-1 && i<r-1) { SzTiled[tr+(HALO*2)][tc+HALO] = GET(p->Sz, c, i+1, j);  
+                                      ShTiled[tr+(HALO*2)][tc+HALO] = GET(p->Sh, c, i+1, j); }
+
+            // LEFT  HALO
+            if(tc==0 && j>0) { SzTiled[tr+HALO][0] = GET(p->Sz, c, i, j-1); 
+                               ShTiled[tr+HALO][0] = GET(p->Sh, c, i, j-1); }
+
+            // RIGHT HALO
+            if(tc==TILE_X-1 && j<c-1) { SzTiled[tr+HALO][tc+(HALO*2)] = GET(p->Sz, c, i, j+1); 
+                                      ShTiled[tr+HALO][tc+(HALO*2)] = GET(p->Sh, c, i, j+1); }
+
+            // TOP-LEFT
+            if(tr==0 && i>0 && tc==0 && j>0) { SzTiled[0][0] = GET(p->Sz, c, i-1, j-1); 
+                                               ShTiled[0][0] = GET(p->Sh, c, i-1, j-1); }
+
+            // BOTTOM-LEFT
+            if(tr==TILE_Y-1 && i<r-1 && tc==0 && j>0) { SzTiled[tr+(HALO*2)][0] = GET(p->Sz, c, i+1, j-1); 
+                                                      ShTiled[tr+(HALO*2)][0] = GET(p->Sh, c, i+1, j-1); }
+            // TOP-RIGHT
+            if(tr==0 && i>0 && tc==TILE_X-1 && j<c-1) { SzTiled[0][tc+(HALO*2)] = GET(p->Sz, c, i-1, j+1); 
+                                                      ShTiled[0][tc+(HALO*2)] = GET(p->Sh, c, i-1, j+1); }
+            // BOTTOM-RIGHT
+            if(tr==TILE_Y-1 && i<r-1 && tc==TILE_X-1 && j<c-1) { SzTiled[tr+(HALO*2)][tc+(HALO*2)] = GET(p->Sz, c, i+1, j+1); 
+                                                                 ShTiled[tr+(HALO*2)][tc+(HALO*2)] = GET(p->Sh, c, i+1, j+1); }
+        } 
+
+        __syncthreads();
+
+        if (!inDomain) return;
+        if (ShTiled[tr+HALO][tc+HALO] <= 0.0) return;
+
+        bool eliminated[MOORE_NEIGHBORS];
+        double z[MOORE_NEIGHBORS];
+        double h[MOORE_NEIGHBORS];
+        double H[MOORE_NEIGHBORS];
+        float theta[MOORE_NEIGHBORS];
+        bool loop;
+        int counter;
+        double sz0, sz, T, avg, rr, hc;
+
+        // in this case there is no need to create a tiled shared matrix 
+        T = GET(p->ST, c, i, j);
+        rr = pow(10, d_params_const._a + d_params_const._b * T);
+        hc = pow(10, d_params_const._c + d_params_const._d * T);
+
+        sz0 = SzTiled[tr+HALO][tc+HALO];
+
+        for (int k = 0; k < MOORE_NEIGHBORS; k++) {
+
+            int ni = i + d_params_const.Xi[k];
+            int nj = j + d_params_const.Xj[k];
+
+            if (ni >= 0 && ni < r && nj >= 0 && nj < c) {
+
+                int ltr = tr+HALO + d_params_const.Xi[k];
+                int ltc = tc+HALO + d_params_const.Xj[k];
+            
+                sz = SzTiled[ltr][ltc];
+                h[k] = ShTiled[ltr][ltc];
+                
+                if (k < VON_NEUMANN_NEIGHBORS) z[k] = sz;
+                else z[k] = sz0 - (sz0 - sz) / sqrt(2.0);
+            } else {
+                z[k] = -1;
+                h[k] = -1;
+            }
+        }
+
+        H[0] = z[0];
+        theta[0] = 0;
+        eliminated[0] = false;
+
+        for (int k = 1; k < MOORE_NEIGHBORS; k++) {
+            if (z[0] + h[0] > z[k] + h[k] && z[k]!=-1 && h[k]!=-1) {
+                H[k] = z[k] + h[k];
+                theta[k] = atan(((z[0] + h[0]) - (z[k] + h[k])) / d_params_const.Pc);
+                eliminated[k] = false;
+            }
+            else eliminated[k] = true;
+        }
+
+        do {
+            loop = false;
+            avg = h[0];
+            counter = 0;
+
+            for (int k = 0; k < MOORE_NEIGHBORS; k++) {
+                if (!eliminated[k]) {
+                    avg += H[k];
+                    counter++;
+                }
+            }
+
+            if (counter != 0) avg = avg / double(counter);
+
+            for (int k = 0; k < MOORE_NEIGHBORS; k++){
+                if (!eliminated[k] && avg <= H[k]) {
+                    eliminated[k] = true;
+                    loop = true;
+                }
+            }
+
+        } while (loop);
+
+        for (int k = 1; k < MOORE_NEIGHBORS; k++) {
+            if (!eliminated[k] && h[0] > hc * cos(theta[k])) {
+                BUF_SET(p->Mf, r, c, k - 1, i, j, rr * (avg - H[k]));
+            } else BUF_SET(p->Mf, r, c, k - 1, i, j, 0.0);
+        }
+    }
+
+    __global__ void mass_balance( const MassBalanceParams* __restrict__ mb) {
+
+        int tc = threadIdx.x;
+        int tr = threadIdx.y;
+
+        int c = d_params_const.cols;
+        int r = d_params_const.rows;
+
+        int i = blockIdx.y * TILE_Y + tr;
+        int j = blockIdx.x * TILE_X + tc;
+
+        __shared__ double StTiled[TILE_Y_HALO][TILE_X_HALO];
+        __shared__ double MfTiled[NUMBER_OF_OUTFLOWS][TILE_Y_HALO][TILE_X_HALO];
+
+        bool inDomain = (i < r && j < c);
+
+        if (inDomain) {
+            StTiled[tr+HALO][tc+HALO] = GET(mb->ST, c, i, j);
+            for (int k = 0; k < NUMBER_OF_OUTFLOWS; ++k) {
+                MfTiled[k][tr+HALO][tc+HALO] = BUF_GET(mb->Mf, r, c, k, i, j);
+            }
+            
+            // TOP HALO
+            if(tr==0 && i>0) {
+                StTiled[0][tc+HALO] = GET(mb->ST, c, i-1, j);
+                for (int k = 0; k < NUMBER_OF_OUTFLOWS; ++k) {
+                    MfTiled[k][0][tc+HALO] = BUF_GET(mb->Mf, r, c, k, i-1, j);
+                }
+            }
+    
+            // BOTTOM HALO
+            if(tr==TILE_Y-1 && i<r-1) {
+                StTiled[tr+(HALO*2)][tc+HALO] = GET(mb->ST, c, i+1, j);
+                for (int k = 0; k < NUMBER_OF_OUTFLOWS; ++k) {
+                    MfTiled[k][tr+(HALO*2)][tc+HALO] = BUF_GET(mb->Mf, r, c, k, i+1, j);
+                }
+            }
+
+            // LEFT  HALO
+            if(tc==0 && j>0) {
+                StTiled[tr+HALO][0] = GET(mb->ST, c, i, j-1);
+                for (int k = 0; k < NUMBER_OF_OUTFLOWS; ++k) {
+                    MfTiled[k][tr+HALO][0] = BUF_GET(mb->Mf, r, c, k, i, j-1);
+                }
+            }
+
+            // RIGHT HALO
+            if(tc==TILE_X-1 && j<c-1) {
+                StTiled[tr+HALO][tc+(HALO*2)] = GET(mb->ST, c, i, j+1);
+                for (int k = 0; k < NUMBER_OF_OUTFLOWS; ++k) {
+                    MfTiled[k][tr+HALO][tc+(HALO*2)] = BUF_GET(mb->Mf, r, c, k, i, j+1);
+                }
+            }
+
+            // TOP-LEFT
+            if(tr==0 && i>0 && tc==0 && j>0) {
+                StTiled[0][0] = GET(mb->ST, c, i-1, j-1);
+                for (int k = 0; k < NUMBER_OF_OUTFLOWS; ++k) {
+                    MfTiled[k][0][0] = BUF_GET(mb->Mf, r, c, k, i-1, j-1);
+                }
+            }
+
+            // BOTTOM-LEFT
+            if(tr==TILE_Y-1 && i<r-1 && tc==0 && j>0) {
+                StTiled[tr+(HALO*2)][0] = GET(mb->ST, c, i+1, j-1);
+                for (int k = 0; k < NUMBER_OF_OUTFLOWS; ++k) {
+                    MfTiled[k][tr+(HALO*2)][0] = BUF_GET(mb->Mf, r, c, k, i+1, j-1);
+                }
+            }
+            // TOP-RIGHT
+            if(tr==0 && i>0 && tc==TILE_X-1 && j<c-1) {
+                StTiled[0][tc+(HALO*2)] = GET(mb->ST, c, i-1, j+1);
+                for (int k = 0; k < NUMBER_OF_OUTFLOWS; ++k) {
+                    MfTiled[k][0][tc+(HALO*2)] = BUF_GET(mb->Mf, r, c, k, i-1, j+1);
+                }
+            }
+
+            // BOTTOM-RIGHT
+            if(tr==TILE_Y-1 && i<r-1 && tc==TILE_X-1 && j<c-1) {
+                StTiled[tr+(HALO*2)][tc+(HALO*2)] = GET(mb->ST, c, i+1, j+1);
+                for (int k = 0; k < NUMBER_OF_OUTFLOWS; ++k) {
+                    MfTiled[k][tr+(HALO*2)][tc+(HALO*2)] = BUF_GET(mb->Mf, r, c, k, i+1, j+1);
+                }
+            }
+        } 
+        
+        __syncthreads();
+
+        if (!inDomain) return;
+
+        double initial_h = GET(mb->Sh, c, i, j);
+        double initial_t = StTiled[tr+HALO][tc+HALO];
+
+        double h_next = initial_h;
+        double t_next = initial_h * initial_t;
+
+        for (int n = 1; n < MOORE_NEIGHBORS; ++n) {
+            int ni = i + d_params_const.Xi[n];
+            int nj = j + d_params_const.Xj[n];
+
+            if (ni < 0 || nj < 0 || ni >= r || nj >= c) continue;
+
+            int ltr = tr + HALO + d_params_const.Xi[n]; 
+            int ltc = tc + HALO + d_params_const.Xj[n]; 
+
+            double neigh_t = StTiled[ltr][ltc];
+            double inFlow = MfTiled[inflowsIndices[n-1]][ltr][ltc];
+            double outFlow = MfTiled[n-1][tr+HALO][tc+HALO];
+
+            h_next += inFlow - outFlow;
+            t_next += (inFlow * neigh_t - outFlow * initial_t);
+        }
+
+        if (h_next > 0) {
+            t_next /= h_next;
+            SET(mb->ST_next, c, i, j, t_next);
+            SET(mb->Sh_next, c, i, j, h_next);
+        }
+    }
 }
+

@@ -3,9 +3,17 @@
 //
 #pragma once
 
+#include "../../include/model/MassBalanceParams.hpp"
+#include "../model/outFlowsParams.hpp"
+
+namespace tiled{
 __global__
-void tile_kernel(
-    double* temperatureCurrent,
-    double* temperatureNext,
-    unsigned int cols,
-    unsigned int rows);
+void compute_outflows( const outFlowsParams* __restrict__ p);
+
+
+__global__
+void mass_balance( const MassBalanceParams* __restrict__ mb);
+
+
+}
+

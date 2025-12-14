@@ -2,9 +2,10 @@
 #define CA_H_
 
 #include "../../include/QGIS/GISInfo.h"
-#include "../../include/model/vent.h"
+#include "../../include/model/vent.cuh"
 #include <math.h>
 #include <stdlib.h>
+#include "../core/constants.h"
 
 
 typedef struct
@@ -29,8 +30,8 @@ typedef struct
 
 typedef struct
 {
-  int* Xi;
-  int* Xj;
+  int Xi[MOORE_NEIGHBORS] = {0, -1, 0, 0, 1, -1, 1, 1, -1};
+  int Xj[MOORE_NEIGHBORS] = {0,  0, -1, 1, 0, -1, -1, 1, 1};
 } NeighsRelativeCoords;
 
 typedef struct
@@ -74,13 +75,13 @@ typedef struct
 {
   int    step;
 	int    maximum_steps;	//... go for maximum_steps steps (0 for loop)
-	double elapsed_time; // elapsed time since simulation start [s]
+	double* elapsed_time; // elapsed time since simulation start [s]
 
-	unsigned int emission_time;
+	unsigned int  emission_time;
 	vector<TEmissionRate> emission_rate;
 	vector<TVent> vent;
 	double effusion_duration;
-  double total_emitted_lava;
+  double* total_emitted_lava;
 
 	double stopping_threshold;	// if negative, no pause control is applied
 	int    refreshing_step;	// graphic threads are started every repaint_step steps

@@ -11,18 +11,23 @@ add_executable(sciara_cuda
     src/core/core.cpp
     src/model/Sciara.cu
     src/core/io.cpp
-    src/core/swapCA.cpp
     src/cuda/CfAMe_kernel.cu
     src/cuda/CfAMo_kernel.cu
+    src/cuda/fused_copy_kernel.cu
     src/cuda/global_kernel.cu
     src/cuda/tiled_kernel.cu
+    src/cuda/emitLava_kernel.cu
     src/cuda/tiledHalo_kernel.cu
-    src/model/vent.cpp
+    src/cuda/reduce_kernel.cu
+    src/cuda/tempSolidi_kernel.cu
+    src/model/vent.cu
+    src/model/constant_params.cu
     src/QGIS/GISInfo.cpp
     src/utils/cal2DBuffer.cpp
     src/utils/cal2DBufferIO.cpp
     src/utils/configurationPathLib.cpp
     src/utils/util.cpp
+    # profiling/profilingMain.cu
     main.cu
 )
 
@@ -53,3 +58,7 @@ target_include_directories(sciara_cuda PRIVATE
 set_target_properties(sciara_cuda PROPERTIES
     CUDA_SEPARABLE_COMPILATION ON
 )
+
+# target_compile_options(sciara_cuda PRIVATE
+#     $<$<COMPILE_LANGUAGE:CUDA>:--fmad=false>
+# )

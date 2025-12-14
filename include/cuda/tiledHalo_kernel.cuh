@@ -4,9 +4,16 @@
 
 #pragma once
 
+#include "../../include/model/MassBalanceParams.hpp"
+#include "../model/outFlowsParams.hpp"
+
+namespace tiledHalo{
 __global__
-void tileHalo_kernel(
-    double* temperatureCurrent,
-    double* temperatureNext,
-    unsigned int cols,
-    unsigned int rows);
+void compute_outflows( const outFlowsParams* p);
+
+
+__global__
+void mass_balance( const MassBalanceParams* mb);
+
+}
+
