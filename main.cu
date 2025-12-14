@@ -22,7 +22,7 @@
 #include "include/utils/util.hpp"
 #include "include/core/core.hpp"
 
-#include "include/model/ConstantParams.hpp"
+#include "include/model/ConstantParams.cuh"
 #include "include/model/LavaEmitParams.hpp"
 #include "include/model/MassBalanceParams.hpp"
 #include "include/model/outFlowsParams.hpp"
@@ -33,8 +33,9 @@ using namespace std;
 
 int main(int argc, char** argv) {
 
-    KernelMode mode = KernelMode::CFAME;
+    KernelMode mode = KernelMode::CFAMO;
     printf("=== %s MODE ===\n",toString(mode));
+    printf("=== BlockSize: %dx%d ===\n",BLOCK_DIM_X,BLOCK_DIM_Y);
     cudaSetDevice(1);
 
     Sciara* sciara ;
@@ -65,13 +66,13 @@ int main(int argc, char** argv) {
 
     LavaEmitParams *lp;
     cudaMallocManaged(&lp, sizeof(LavaEmitParams));
-    lp->Sh            = sciara->substates->Sh;
-    lp->Sh_next       = sciara->substates->Sh_next;
-    lp->ST            = sciara->substates->ST;
-    lp->ST_next       = sciara->substates->ST_next;
-    lp->elapsed_time  = sciara->simulation->elapsed_time;
+    lp->Sh = sciara->substates->Sh;
+    lp->Sh_next = sciara->substates->Sh_next;
+    lp->ST = sciara->substates->ST;
+    lp->ST_next = sciara->substates->ST_next;
+    lp->elapsed_time = sciara->simulation->elapsed_time;
     lp->total_emitted_lava = sciara->simulation->total_emitted_lava;
-    lp->vents     = d_vents;
+    lp->vents = d_vents;
     lp->num_vents = num_vents;
 
     outFlowsParams *o;
@@ -103,15 +104,15 @@ int main(int argc, char** argv) {
 
     TempSolidifParams* ts;
     cudaMallocManaged(&ts, sizeof(TempSolidifParams));
-    ts->Sz      = sciara->substates->Sz;
+    ts->Sz = sciara->substates->Sz;
     ts->Sz_next = sciara->substates->Sz_next;
-    ts->Sh      = sciara->substates->Sh;
+    ts->Sh = sciara->substates->Sh;
     ts->Sh_next = sciara->substates->Sh_next;
-    ts->ST      = sciara->substates->ST;
+    ts->ST = sciara->substates->ST;
     ts->ST_next = sciara->substates->ST_next;
-    ts->Mf      = sciara->substates->Mf;
-    ts->Mhs     = sciara->substates->Mhs;
-    ts->Mb      = sciara->substates->Mb;
+    ts->Mf = sciara->substates->Mf;
+    ts->Mhs = sciara->substates->Mhs;
+    ts->Mb = sciara->substates->Mb;
 
     size_t nbytes = sciara->domain->rows * sciara->domain->cols * sizeof(double);
     int dev = 1; 
@@ -141,11 +142,18 @@ int main(int argc, char** argv) {
     h_params.Pcv = sciara->parameters->Pcv;
     h_params.PTsol = sciara->parameters->PTsol;
     h_params.Pac = sciara->parameters->Pac;
+    static const int h_inflowsIndices[NUMBER_OF_OUTFLOWS] = {3, 2, 1, 0, 6, 7, 4, 5};
 
     memcpy(h_params.Xi, sciara->X->Xi, MOORE_NEIGHBORS * sizeof(int));
     memcpy(h_params.Xj, sciara->X->Xj, MOORE_NEIGHBORS * sizeof(int));
+    
 
     cudaMemcpyToSymbol(d_params_const, &h_params, sizeof(ConstantParams));
+    cudaMemcpyToSymbol(
+        inflowsIndices,
+        h_inflowsIndices,
+        sizeof(h_inflowsIndices)
+    );
 
     cudaMemPrefetchAsync(sciara->substates->Sh,    nbytes, dev, 0);
     cudaMemPrefetchAsync(sciara->substates->Sh_next, nbytes, dev, 0);
@@ -186,13 +194,13 @@ int main(int argc, char** argv) {
     else if (mode == KernelMode::TILED_HALO) {
         tiledHalo::compute_outflows<<<gridSize, blockSize, 0, mainStream>>>(o);
         tiledHalo::mass_balance<<<gridSize, blockSize, 0, mainStream>>>(mb);
-    } 
-    else if (mode == KernelMode::CFAMO) {
-        cfamo::outFlows_balance<<<gridSize, blockSizeCfa, 0, mainStream>>>(ob);
-    } 
+    }
     else if (mode == KernelMode::CFAME) {
         cfame::outFlows_balance<<<gridSize, blockSizeCfa, 0, mainStream>>>(ob);
     }
+    else if (mode == KernelMode::CFAMO) {
+        cfamo::outFlows_balance<<<gridSize, blockSizeCfa, 0, mainStream>>>(ob);
+    } 
     
     fused_copy_kernel<<<copyGrid, copyBlock, 0, mainStream>>>(
         sciara->substates->Sh, sciara->substates->Sh_next,
@@ -219,34 +227,55 @@ int main(int argc, char** argv) {
     bool should_continue = true;
     int batch_size = 1000; 
 
-    util::Timer timer;
+    // util::Timer timer;
+
+    float totalKernelTimeMs = 0.0f;
     
     while (should_continue) {
+        cudaEvent_t batchStart, batchStop;
+        cudaEventCreate(&batchStart);
+        cudaEventCreate(&batchStop);
         
-        int iterations_to_run = batch_size;
-        sciara->simulation->step+=iterations_to_run;
+        sciara->simulation->step+=batch_size;
         
-        for (int i = 0; i < iterations_to_run; i++) cudaGraphLaunch(graphExec, mainStream);
+        cudaEventRecord(batchStart, mainStream);
+
+        for (int i = 0; i < batch_size; i++) cudaGraphLaunch(graphExec, mainStream);
+
+        cudaEventRecord(batchStop, mainStream);
+        cudaEventSynchronize(batchStop);
+
+        float batchTime = 0.0f;
+        cudaEventElapsedTime(&batchTime, batchStart, batchStop);
+
+        totalKernelTimeMs += batchTime;
         
         cudaStreamSynchronize(mainStream);
         
         total_current_lava = reduce_kernel(sciara->substates->Sh, sciara->domain->rows, sciara->domain->cols);
         
-        //std::cout << "=== Simulation Step " << sciara->simulation->step << " ===\n";
-        //printf("Elapsed time [s]: %lf\n", static_cast<double>(timer.getTimeMilliseconds()) / 1000.0);
-        //printf("Current lava [m]: %lf\n", total_current_lava);
+        // std::cout << "=== Simulation Step " << sciara->simulation->step << " ===\n";
+        // printf("Elapsed time [s]: %lf\n", static_cast<double>(timer.getTimeMilliseconds()) / 1000.0);
+        // printf("Current lava [m]: %lf\n", total_current_lava);
         
         bool condition1 = (max_steps > 0 && sciara->simulation->step < max_steps);
         bool condition2 = (*sciara->simulation->elapsed_time <= sciara->simulation->effusion_duration);
         bool condition3 = (total_current_lava == -1 || total_current_lava > thickness_threshold);
         
         should_continue = (condition1 || condition2 || condition3);
+        if(sciara->simulation->step == 15000 && mode != KernelMode::CFAMO) batch_size = 460;
+        if(sciara->simulation->step == 15000 && mode == KernelMode::CFAMO) batch_size = 784;
+
+        cudaEventDestroy(batchStart);
+        cudaEventDestroy(batchStop);
     }
+
+    printf("=== Total GPU kernel time: %.3f ms (%.6f s) ===\n", totalKernelTimeMs, totalKernelTimeMs / 1000.0f);
     
     cudaDeviceSynchronize();
     
     //std::cout << "Simulation completed at step " << sciara->simulation->step << "\n";
-    printf("Final elapsed time [s]: %lf\n",  static_cast<double>(timer.getTimeMilliseconds()) / 1000.0);
+    // printf("Final elapsed time [s]: %lf\n",  static_cast<double>(timer.getTimeMilliseconds()) / 1000.0);
 
     cudaGraphExecDestroy(graphExec);
     cudaStreamDestroy(mainStream);
@@ -255,7 +284,7 @@ int main(int argc, char** argv) {
     printf("Saving output to %s...\n", argv[OUTPUT_PATH_ID]);
     saveConfiguration(argv[OUTPUT_PATH_ID], sciara);
 
-    //printf("Releasing memory...\n");
+    printf("Releasing memory...\n");
     finalize(sciara);
     
     return 0;
@@ -263,4 +292,6 @@ int main(int argc, char** argv) {
 
 // allo step 4686 la current lava inizia a variare da quella sequenziale
 // allo step 63 c'è la prima solidificazione
-// allo step ~~ 7900 non viene più emessa lava
+// allo step ~ 7900 non viene più emessa lava
+// allo step ~ 15784 finisce la simulazione (CFAMO)
+// allo step ~ 15460 finisce la simulazione (OTHERS)

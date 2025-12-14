@@ -6,7 +6,7 @@
 #include "../../include/core/buffer.h"
 #include "../../include/core/constants.h"
 #include "../../include/cuda/kernel_config.cuh"
-#include "../../include/model/ConstantParams.hpp"
+#include "../../include/model/ConstantParams.cuh"
 #include <iostream>
 using namespace std;
 
@@ -42,7 +42,7 @@ namespace tiled {
         double z[MOORE_NEIGHBORS];
         double h[MOORE_NEIGHBORS];
         double H[MOORE_NEIGHBORS];
-        double theta[MOORE_NEIGHBORS];
+        float theta[MOORE_NEIGHBORS];
         bool loop;
         int counter;
         double sz0, sz, T, avg, rr, hc;
@@ -150,7 +150,6 @@ namespace tiled {
 
         if (!inDomain) return;
 
-        const int inflowsIndices[NUMBER_OF_OUTFLOWS] = {3, 2, 1, 0, 6, 7, 4, 5};
         double inFlow;
         double outFlow;
         double neigh_t;

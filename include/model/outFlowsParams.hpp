@@ -1,8 +1,6 @@
 #pragma once
 
-struct outFlowsParams
-{
-    double *Sz, *Sh, *ST;
-    double *Mf;
+struct outFlowsParams {
+    double *Sz, *Sh, *ST, *Mf;
 };
 

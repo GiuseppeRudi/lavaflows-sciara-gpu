@@ -4,7 +4,7 @@
 #include "../../include/core/buffer.h"
 #include "../../include/core/constants.h"
 #include "../../include/cuda/kernel_config.cuh"
-#include "../../include/model/ConstantParams.hpp"
+#include "../../include/model/ConstantParams.cuh"
 
 #include <iostream>
 using namespace std;
@@ -19,8 +19,8 @@ namespace cfame {
         int c = d_params_const.cols;
         int r = d_params_const.rows;
 
-        int i = blockIdx.y * TILE_Y + tr-1;
-        int j = blockIdx.x * TILE_X + tc-1;
+        int i = blockIdx.y * TILE_Y + tr - 1;
+        int j = blockIdx.x * TILE_X + tc - 1;
 
         __shared__ double f_shared[NUMBER_OF_OUTFLOWS][TILE_Y_HALO][TILE_X_HALO];
 
@@ -36,7 +36,7 @@ namespace cfame {
             double z[MOORE_NEIGHBORS];
             double h[MOORE_NEIGHBORS];
             double H[MOORE_NEIGHBORS];
-            double theta[MOORE_NEIGHBORS];
+            float theta[MOORE_NEIGHBORS];
             bool loop;
             int counter;
             double sz0, sz, avg, rr, hc;
@@ -96,12 +96,9 @@ namespace cfame {
 
             } while (loop);
 
-
-            double f_out = 0.0;
             for (int k = 1; k < MOORE_NEIGHBORS; k++) {
                 if (!eliminated[k] && h[0] > hc * cos(theta[k])) {
-                    f_out = rr * (avg - H[k]);
-                    f_shared[k-1][tr][tc] = f_out;
+                    f_shared[k-1][tr][tc] = rr * (avg - H[k]);
                 }
                 else f_shared[k-1][tr][tc] = 0.0;
             }
@@ -109,9 +106,8 @@ namespace cfame {
 
         __syncthreads();
 
-        if(tr > 0 and tr < TILE_Y + 1 and  tc > 0 and tc < TILE_X + 1){
+        if(tr > 0 && tr < TILE_Y + 1 && tc > 0 && tc < TILE_X + 1){
 
-            const int inflowsIndices[NUMBER_OF_OUTFLOWS] = {3, 2, 1, 0, 6, 7, 4, 5};
             double inFlow;
             double outFlow;
             double neigh_t;

@@ -1,7 +1,7 @@
 #include "../../include/cuda/tempSolidi_kernel.cuh"
 #include "../../include/core/buffer.h"
 #include "../../include/model/TempSolidifParams.hpp"
-#include "../../include/model/ConstantParams.hpp"
+#include "../../include/model/ConstantParams.cuh"
 #include "../../include/core/constants.h"
 
 __global__

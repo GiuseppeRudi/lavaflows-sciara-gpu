@@ -2,7 +2,7 @@
 #include "../../include/model/LavaEmitParams.hpp"
 #include "../../include/core/buffer.h"
 #include "../../include/model/vent.cuh"
-#include "../../include/model/ConstantParams.hpp"
+#include "../../include/model/ConstantParams.cuh"
 
 #include <iostream>
 using namespace std;
