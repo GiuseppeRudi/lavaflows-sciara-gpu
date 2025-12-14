@@ -18,5 +18,6 @@ struct ConstantParams {
     int Xj[MOORE_NEIGHBORS];
 };
 
-
 extern __constant__ ConstantParams d_params_const;
+
+extern __constant__ int inflowsIndices[NUMBER_OF_OUTFLOWS];

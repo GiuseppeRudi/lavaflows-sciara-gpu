@@ -6,7 +6,7 @@
 #include "../../include/core/buffer.h"
 #include "../../include/core/constants.h"
 #include "../../include/cuda/kernel_config.cuh"
-#include "../../include/model/ConstantParams.hpp"
+#include "../../include/model/ConstantParams.cuh"
 #include <iostream>
 using namespace std;
 
@@ -73,7 +73,7 @@ namespace tiledHalo {
         double z[MOORE_NEIGHBORS];
         double h[MOORE_NEIGHBORS];
         double H[MOORE_NEIGHBORS];
-        double theta[MOORE_NEIGHBORS];
+        float theta[MOORE_NEIGHBORS];
         bool loop;
         int counter;
         double sz0, sz, T, avg, rr, hc;
@@ -239,11 +239,6 @@ namespace tiledHalo {
 
         if (!inDomain) return;
 
-        const int inflowsIndices[NUMBER_OF_OUTFLOWS] = {3, 2, 1, 0, 6, 7, 4, 5};
-        double inFlow;
-        double outFlow;
-        double neigh_t;
-
         double initial_h = GET(mb->Sh, c, i, j);
         double initial_t = StTiled[tr+HALO][tc+HALO];
 
@@ -259,9 +254,9 @@ namespace tiledHalo {
             int ltr = tr + HALO + d_params_const.Xi[n]; 
             int ltc = tc + HALO + d_params_const.Xj[n]; 
 
-            neigh_t = StTiled[ltr][ltc];
-            inFlow  = MfTiled[inflowsIndices[n-1]][ltr][ltc];
-            outFlow = MfTiled[n-1][tr+HALO][tc+HALO];
+            double neigh_t = StTiled[ltr][ltc];
+            double inFlow = MfTiled[inflowsIndices[n-1]][ltr][ltc];
+            double outFlow = MfTiled[n-1][tr+HALO][tc+HALO];
 
             h_next += inFlow - outFlow;
             t_next += (inFlow * neigh_t - outFlow * initial_t);
