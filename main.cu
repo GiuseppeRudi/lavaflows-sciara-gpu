@@ -16,6 +16,7 @@
 
 #include "include/core/kernelMode.h"
 #include "include/model/Sciara.cuh"
+#include "include/model/Sciara.cuh"
 #include "include/core/args.h"
 #include "include/core/io.h"
 #include "include/core/buffer.h"

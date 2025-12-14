@@ -1,3 +1,4 @@
+#include "../../include/core/constants.h"
 #include "../../include/cuda/global_kernel.cuh"
 #include "../../include/model/outFlowsParams.hpp"
 #include "../../include/core/buffer.h"
