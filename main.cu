@@ -34,7 +34,7 @@ using namespace std;
 
 int main(int argc, char** argv) {
 
-    KernelMode mode = KernelMode::CFAMO;
+    KernelMode mode = KernelMode::TILED;
     printf("=== %s MODE ===\n",toString(mode));
     printf("=== BlockSize: %dx%d ===\n",BLOCK_DIM_X,BLOCK_DIM_Y);
     cudaSetDevice(1);

@@ -13,7 +13,7 @@ using namespace std;
 
 namespace global {
 
-    __global__ void compute_outflows( const outFlowsParams* p) {
+    __global__ void compute_outflows( const outFlowsParams*  __restrict__ p) {
 
         int i = blockIdx.y * blockDim.y + threadIdx.y;
         int j = blockIdx.x * blockDim.x + threadIdx.x;
@@ -97,7 +97,7 @@ namespace global {
         }
     }
 
-    __global__ void mass_balance( const MassBalanceParams* mb) {
+    __global__ void mass_balance( const MassBalanceParams* __restrict__ mb) {
         int i = blockIdx.y * blockDim.y + threadIdx.y;
         int j = blockIdx.x * blockDim.x + threadIdx.x;
 
