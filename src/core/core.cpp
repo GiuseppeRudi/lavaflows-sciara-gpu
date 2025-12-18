@@ -36,25 +36,3 @@ double reduceAdd(int r, int c, double *buffer)
   return sum;
 }
 
-
-
-// void emitLavaAllVents(const LavaEmitParams &p)
-// {
-//     for (auto &v : *p.vents) {       
-//         int i = v.y();
-//         int j = v.x();
-
-//         double th = v.thickness(*p.elapsed_time,   
-//                               p.Pclock,
-//                               p.emission_time,
-//                               p.Pac);
-                              
-//         SET(p.Sh_next, p.cols, i, j,
-//             GET(p.Sh, p.cols, i, j) + th);
-
-//         SET(p.ST_next, p.cols, i, j, p.PTvent);
-
-//         *p.total_emitted_lava += th;
-//     }
-// }
-

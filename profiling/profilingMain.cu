@@ -210,7 +210,6 @@ int main(int argc, char** argv) {
             cfame::outFlows_balance<<<gridSize, blockSizeCfa, 0, mainStream>>>(ob);
         }
         
-        // 4. Sync State (Sh, ST)
         fused_copy_kernel<<<copyGrid, copyBlock, 0, mainStream>>>(
             sciara->substates->Sh, sciara->substates->Sh_next,
             sciara->substates->ST, sciara->substates->ST_next,

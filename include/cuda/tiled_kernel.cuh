@@ -1,6 +1,3 @@
-//
-// Created by giu20 on 17/11/2025.
-//
 #pragma once
 
 #include "../../include/model/MassBalanceParams.hpp"

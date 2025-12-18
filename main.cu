@@ -34,7 +34,7 @@ using namespace std;
 
 int main(int argc, char** argv) {
 
-    KernelMode mode = KernelMode::TILED;
+    KernelMode mode = KernelMode::CFAMO;
     printf("=== %s MODE ===\n",toString(mode));
     printf("=== BlockSize: %dx%d ===\n",BLOCK_DIM_X,BLOCK_DIM_Y);
     cudaSetDevice(1);
@@ -228,7 +228,7 @@ int main(int argc, char** argv) {
     bool should_continue = true;
     int batch_size = 1000; 
 
-    // util::Timer timer;
+    util::Timer timer;
 
     float totalKernelTimeMs = 0.0f;
     
@@ -255,9 +255,9 @@ int main(int argc, char** argv) {
         
         total_current_lava = reduce_kernel(sciara->substates->Sh, sciara->domain->rows, sciara->domain->cols);
         
-        // std::cout << "=== Simulation Step " << sciara->simulation->step << " ===\n";
-        // printf("Elapsed time [s]: %lf\n", static_cast<double>(timer.getTimeMilliseconds()) / 1000.0);
-        // printf("Current lava [m]: %lf\n", total_current_lava);
+        std::cout << "=== Simulation Step " << sciara->simulation->step << " ===\n";
+        printf("Elapsed time [s]: %lf\n", static_cast<double>(timer.getTimeMilliseconds()) / 1000.0);
+        printf("Current lava [m]: %lf\n", total_current_lava);
         
         bool condition1 = (max_steps > 0 && sciara->simulation->step < max_steps);
         bool condition2 = (*sciara->simulation->elapsed_time <= sciara->simulation->effusion_duration);
@@ -271,12 +271,12 @@ int main(int argc, char** argv) {
         cudaEventDestroy(batchStop);
     }
 
-    printf("=== Total GPU kernel time: %.3f ms (%.6f s) ===\n", totalKernelTimeMs, totalKernelTimeMs / 1000.0f);
+    printf("=== Total GPU kernel time: %.6f s ===\n", totalKernelTimeMs / 1000.0f);
     
     cudaDeviceSynchronize();
     
     //std::cout << "Simulation completed at step " << sciara->simulation->step << "\n";
-    // printf("Final elapsed time [s]: %lf\n",  static_cast<double>(timer.getTimeMilliseconds()) / 1000.0);
+    printf("Final elapsed time [s]: %lf\n",  static_cast<double>(timer.getTimeMilliseconds()) / 1000.0);
 
     cudaGraphExecDestroy(graphExec);
     cudaStreamDestroy(mainStream);

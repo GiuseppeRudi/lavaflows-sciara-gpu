@@ -3,7 +3,6 @@
 prog="../build/sciara_cuda"
 
 if [ ! -x "$prog" ]; then
-  echo "Errore: eseguibile $prog non trovato o non eseguibile"
   exit 1
 fi
 

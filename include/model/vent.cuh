@@ -3,13 +3,12 @@
 
 #include <stdio.h>
 #include <vector>
-#include <cuda_runtime.h>  // per cudaMallocManaged
+#include <cuda_runtime.h> 
 using std::vector;
 
 #define EMISSION_RATE_FILE_ERROR     0
 #define EMISSION_RATE_FILE_OK        1
 
-// Per poter usare __host__ / __device__ anche quando compili con g++
 #ifndef __CUDACC__
   #ifndef __host__
     #define __host__
@@ -19,8 +18,7 @@ using std::vector;
   #endif
 #endif
 
-//---------------------------------------------------------------------------
-// Rimane host-only, può continuare a usare std::vector
+
 class TEmissionRate {
 public:
     int vent_id() const {
@@ -50,11 +48,10 @@ private:
     int _vent_id;
     vector<double> _emission_rate;
 };
-//---------------------------------------------------------------------------
-// Versione unica di TVent, usabile anche in kernel
+
+
 class TVent {
 public:
-    // Getter usabili sia su host che su device
     __host__ __device__ int x() const {
         return _x;
     }
@@ -65,7 +62,6 @@ public:
         return _vent_id;
     }
 
-    // Setter solo host (non marcati __device__)
     void set_x(int x) {
         _x = x;
     }
@@ -76,12 +72,8 @@ public:
         _vent_id = id;
     }
 
-    // Inizializza _emission_rate copiando da un vector<TEmissionRate> (solo host)
     bool setEmissionRate(const vector<TEmissionRate> &er_vec, int id) {
         bool found = false;
-
-        // se c'era già qualcosa, potresti voler fare cudaFree(_emission_rate) qui
-        // (se sai che viene chiamato più volte)
 
         for (unsigned int i = 0; i < er_vec.size(); i++) {
             if (er_vec[i].vent_id() == id) {
@@ -91,7 +83,6 @@ public:
                 _emission_size = (unsigned int)src.size();
 
                 if (_emission_size > 0) {
-                    // Alloca memoria unified per i coefficienti di emissione
                     cudaMallocManaged(&_emission_rate,
                                       _emission_size * sizeof(double));
 
@@ -107,7 +98,6 @@ public:
         return found;
     }
 
-    // Accessori per emission_rate, usabili anche su device
     __host__ __device__ double& operator[](int i) {
         return _emission_rate[i];
     }
@@ -118,7 +108,6 @@ public:
         return _emission_size;
     }
 
-    // Funzione usabile anche in kernel
     __host__ __device__
     double thickness(double sim_elapsed_time,
                      double Pt,
@@ -132,7 +121,6 @@ public:
             return _emission_rate[i] / Pac * Pt;
     }
 
-    // Debug solo host
     void print() const {
         printf("vent_id = %d\nemission_rate\n", _vent_id);
         for (unsigned int i = 0; i < _emission_size; i++)
@@ -144,11 +132,10 @@ private:
     int _y = 0;
     int _vent_id = 0;
 
-    double *_emission_rate = nullptr;   // array in Unified Memory
+    double *_emission_rate = nullptr;   
     unsigned int _emission_size = 0;
 };
-//---------------------------------------------------------------------------
-// Le funzioni esterne possono rimanere tali e quali
+
 void initVents(int* Mv, int lx, int ly, vector<TVent>& vent);
 void addVent(int x, int y, int vent_id, vector<TVent>& vent);
 void removeLastVent(vector<TVent>& vent);
@@ -159,6 +146,5 @@ int defineVents(const vector<TEmissionRate>& emission_rate, vector<TVent>& vent)
 void rebuildVentsMatrix(int* Mv, int lx, int ly, vector<TVent>& vent);
 void saveEmissionRates(FILE *f, unsigned int emission_time, vector<TEmissionRate>& er_vec);
 void printEmissionRates(unsigned int emission_time, vector<TEmissionRate>& er_vec);
-//---------------------------------------------------------------------------
 
 #endif

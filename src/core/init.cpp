@@ -1,7 +1,3 @@
-//
-// Created by giu20 on 15/11/2025.
-//
-
 #include "../../include/core/init.h"
 
 void inizializeMatrix(double* temperatureMatrix,

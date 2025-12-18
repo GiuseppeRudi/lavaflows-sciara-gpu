@@ -100,10 +100,6 @@ typedef struct
 
 void makeBorder(Sciara *sciara);
 
-// ----------------------------------------------------------------------------
-// Memory allocation function for 2D linearized buffers
-// ----------------------------------------------------------------------------
-
 void init(Sciara*& sciara);
 void simulationInitialize(Sciara* sciara);
 void allocateSubstates(Sciara *sciara);
