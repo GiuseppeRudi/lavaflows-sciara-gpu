@@ -8,7 +8,7 @@
 using namespace std;
 
 __global__
-void emitLava_kernel(LavaEmitParams *p) {
+void emitLava_kernel(LavaEmitParams* __restrict__ p) {
 
     if(threadIdx.x == 0) *p->elapsed_time+=d_params_const.Pclock;
     int c  = d_params_const.cols;

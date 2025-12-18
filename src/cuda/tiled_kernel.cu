@@ -45,13 +45,12 @@ namespace tiled {
         float theta[MOORE_NEIGHBORS];
         bool loop;
         int counter;
-        double sz0, sz, T, avg, rr, hc;
+        double sz, T, avg, rr, hc;
 
         T = GET(p->ST, c, i, j);
         rr = pow(10, d_params_const._a + d_params_const._b * T);
         hc = pow(10, d_params_const._c + d_params_const._d * T);
 
-        sz0 = SzTiled[tr][tc];
 
         for (int k = 0; k < MOORE_NEIGHBORS; k++) {
 
@@ -75,7 +74,7 @@ namespace tiled {
                 }
 
                 if (k < VON_NEUMANN_NEIGHBORS) z[k] = sz;
-                else z[k] = sz0 - (sz0 - sz) / sqrt(2.0);
+                else z[k] = SzTiled[tr][tc] - (SzTiled[tr][tc] - sz) / sqrt(2.0);
             } else {
                 z[k] = -1;
                 h[k] = -1;

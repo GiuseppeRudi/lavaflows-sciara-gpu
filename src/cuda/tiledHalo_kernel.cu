@@ -76,14 +76,12 @@ namespace tiledHalo {
         float theta[MOORE_NEIGHBORS];
         bool loop;
         int counter;
-        double sz0, sz, T, avg, rr, hc;
+        double  sz, T, avg, rr, hc;
 
         // in this case there is no need to create a tiled shared matrix 
         T = GET(p->ST, c, i, j);
         rr = pow(10, d_params_const._a + d_params_const._b * T);
         hc = pow(10, d_params_const._c + d_params_const._d * T);
-
-        sz0 = SzTiled[tr+HALO][tc+HALO];
 
         for (int k = 0; k < MOORE_NEIGHBORS; k++) {
 
@@ -99,7 +97,7 @@ namespace tiledHalo {
                 h[k] = ShTiled[ltr][ltc];
                 
                 if (k < VON_NEUMANN_NEIGHBORS) z[k] = sz;
-                else z[k] = sz0 - (sz0 - sz) / sqrt(2.0);
+                else z[k] = SzTiled[tr][tc] - (SzTiled[tr][tc] - sz) / sqrt(2.0);
             } else {
                 z[k] = -1;
                 h[k] = -1;

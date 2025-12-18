@@ -106,7 +106,7 @@ namespace cfame {
 
         __syncthreads();
 
-        if(tr > 0 && tr < TILE_Y + 1 && tc > 0 && tc < TILE_X + 1){
+        if(tr > 0 && tr <= TILE_Y  && tc > 0 && tc <= TILE_X ){
 
             double inFlow;
             double outFlow;
@@ -123,8 +123,6 @@ namespace cfame {
 
                 int trXi = tr + d_params_const.Xi[n];
                 int tcXj = tc + d_params_const.Xj[n];
-
-                if (trXi < 0 || tcXj < 0 || trXi >= TILE_Y_HALO || tcXj >= TILE_X_HALO) continue;
                 
                 neigh_t = GET(ob->ST, c, ni, nj);
 
