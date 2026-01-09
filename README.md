@@ -20,13 +20,13 @@ This repository is developed as a course project for “Massively Parallel Progr
 ### Prerequisites
 
 - CMake ≥ 3.18
-- CUDA Toolkit correctly installed (with \`nvcc\` in the PATH)
+- CUDA Toolkit correctly installed (with `nvcc` in the PATH)
 - A C++ compiler with C++20 support
 - A compatible NVIDIA GPU and recent GPU drivers
 
 This project uses:
-- **C++20** for \`.cpp\` files  
-- **CUDA C++17** for \`.cu\` files  
+- **C++20** for `.cpp` files  
+- **CUDA C++17** for `.cu` files  
 
 ---
 
@@ -34,25 +34,25 @@ This project uses:
 
 The simulation requires input files for the 2006 Mt Etna lava-flow scenario. These **must be placed in the folder**:
 
-\`\`\`
+```text
 data/2006
-\`\`\`
+```
 
 There are three ways to provide the input data:
 
-1. **Manual download:** download the \`.asc\`, \`.cfg\`, and other input files from the GitHub Release page and place them in the folder above.  
-2. **Automatic download using the script:** use the script provided in the \`scripts\` folder:
+1. **Manual download:** download the `.asc`, `.cfg`, and other input files from the GitHub Release page and place them in the folder above.  
+2. **Automatic download using the script:** use the script provided in the `scripts` folder:
 
-\`\`\`bash
+```bash
 cd scripts
 ./download_data.sh
-\`\`\`
+```
 
-This script will automatically create the \`data/2006\` folder (if it does not exist) and download all required input files.
+This script will automatically create the `data/2006` folder (if it does not exist) and download all required input files.
 
-3. **Python fallback (no curl/wget required):** if the system does not have \`curl\` or \`wget\`, you can use Python to download the assets:
+3. **Python fallback (no curl/wget required):** if the system does not have `curl` or `wget`, you can use Python to download the assets:
 
-\`\`\`python
+```python
 import requests
 import os
 
@@ -77,30 +77,36 @@ for asset in data.get("assets", []):
             f.write(chunk)
 
 print("Download completed. Files are in", TARGET_DIR)
-\`\`\`
+```
 
----
 
 ### Build & Run on Linux/macOS
 
-From the project root (where \`CMakeLists.txt\` is located):
+From the project root (where `CMakeLists.txt` is located):
 
-\`\`\`bash
+
 # 1. Create and enter the build directory
+
+```bash
 mkdir build
 cd build
+```
 
 # 2. Configure the project
-cmake .. -DCMAKE_BUILD_TYPE=Release
+```bash
+cmake .. 
+```
 
 # 3. Build the executable
-cmake --build . --config Release -j$(nproc)
-\`\`\`
+
+```bash
+cmake --build .
+```
 
 If the build succeeds, the executable will be in the build directory:
 
-\`\`\`bash
-./Heat_Transfer_CUDA
-\`\`\`
+```bash
+./sciara_cuda ../data/2006/2006_000000000000.cfg ../data/2006/output_2006 1000 1000 1.0
+```
 
-(Add any command-line arguments if your \`main.cu\` expects them.)
+
