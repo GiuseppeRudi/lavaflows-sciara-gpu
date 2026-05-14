@@ -2,7 +2,7 @@
 # Script to download simulation output files from GitHub Release using curl
 
 OWNER="GiuseppeRudi"
-REPO="lavaflows-sciara-gpu"
+REPO="lavaflows-cuda"
 RELEASE_TAG="v2.0"
 TARGET_DIR="../data/simulation_outputs"
 
