@@ -50,36 +50,6 @@ cd scripts
 
 This script will automatically create the `data/2006` folder (if it does not exist) and download all required input files.
 
-3. **Python fallback (no curl/wget required):** if the system does not have `curl` or `wget`, you can use Python to download the assets:
-
-```python
-import requests
-import os
-
-OWNER = "GiuseppeRudi"
-REPO = "lavaflows-sciara-gpu"
-TAG = "v1.0"
-TARGET_DIR = "../data/2006"
-
-os.makedirs(TARGET_DIR, exist_ok=True)
-
-API_URL = f"https://api.github.com/repos/{OWNER}/{REPO}/releases/tags/{TAG}"
-response = requests.get(API_URL, headers={"User-Agent": "Mozilla/5.0"})
-data = response.json()
-
-for asset in data.get("assets", []):
-    url = asset["browser_download_url"]
-    filename = os.path.join(TARGET_DIR, asset["name"])
-    print(f"Downloading {filename} ...")
-    r = requests.get(url, stream=True)
-    with open(filename, "wb") as f:
-        for chunk in r.iter_content(chunk_size=8192):
-            f.write(chunk)
-
-print("Download completed. Files are in", TARGET_DIR)
-```
-
-
 ### Build & Run on Linux/macOS
 
 From the project root (where `CMakeLists.txt` is located):
@@ -110,3 +80,8 @@ If the build succeeds, the executable will be in the build directory:
 ```
 
 
+## Project Status
+
+This repository contains the final archived version, a university project developed for academic purposes.
+
+The project is not currently maintained, and the repository has been archived to preserve the final submitted version. The code remains publicly available as part of the project documentation and portfolio. Future work may restart from this codebase if the project is extended or redesigned.
