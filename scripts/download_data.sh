@@ -2,7 +2,7 @@
 # Script to download input data from GitHub Release using curl
 
 OWNER="GiuseppeRudi"
-REPO="lavaflows-sciara-gpu"
+REPO="lavaflows-cuda"
 RELEASE_TAG="v1.0"
 TARGET_DIR="../data/2006"
 
